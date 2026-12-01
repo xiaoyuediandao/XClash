@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.7 (2026-12-01)
+
+**Bug Fixes**
+
+- **release** Support manual workflow dispatch for tagged releases on GitHub forks (1d6cf94)
+
 ## v0.9.6 (2026-12-01)
 
 **Features**
