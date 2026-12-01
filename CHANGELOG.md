@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.6 (2026-12-01)
+
+**Features**
+
+- **proxies** Import Shadowrocket share links and Base64 subscriptions across VLESS, VMess, Shadowsocks, Trojan, Hysteria, TUIC, AnyTLS and SOCKS (febb608)
+
 ## v0.9.5 (2026-11-26)
 
 **Features**
