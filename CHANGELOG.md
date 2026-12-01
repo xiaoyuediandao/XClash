@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.8 (2026-12-01)
+
+**Bug Fixes**
+
+- **release** Pre-cache SQLite native binaries with SHA-256 verification and retries in CI release builds (cfb1c12)
+
 ## v0.9.7 (2026-12-01)
 
 **Bug Fixes**
