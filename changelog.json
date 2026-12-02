@@ -2,6 +2,34 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.10.1",
+      "tag": "v0.10.1",
+      "date": "2026-12-02",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "feat",
+          "entries": [
+            {
+              "id": "2a89490",
+              "scope": "proxies",
+              "text": "Default to tab grid with active strategy labels and quick node pool actions"
+            }
+          ]
+        },
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "15135c7",
+              "scope": "node-pool",
+              "text": "Persist pool profile atomically, repair empty shells, and simplify strategies"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.10.0",
       "tag": "v0.10.0",
       "date": "2026-12-02",

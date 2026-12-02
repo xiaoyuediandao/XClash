@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.10.1 (2026-12-02)
+
+**Features**
+
+- **proxies** Default to tab grid with active strategy labels and quick node pool actions (2a89490)
+
+**Bug Fixes**
+
+- **node-pool** Persist pool profile atomically, repair empty shells, and simplify strategies (15135c7)
+
 ## v0.10.0 (2026-12-02)
 
 **Features**
