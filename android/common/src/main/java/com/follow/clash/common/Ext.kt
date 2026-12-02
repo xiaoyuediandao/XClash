@@ -67,9 +67,6 @@ fun Context.ensureNotificationChannel() {
         return
     }
     val manager = getSystemService(NotificationManager::class.java) ?: return
-    if (manager.getNotificationChannel(GlobalState.NOTIFICATION_CHANNEL) != null) {
-        return
-    }
     manager.createNotificationChannel(
         NotificationChannel(
             GlobalState.NOTIFICATION_CHANNEL,

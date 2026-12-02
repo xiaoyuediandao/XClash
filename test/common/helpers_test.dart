@@ -258,7 +258,7 @@ void main() {
           '### Features\n'
           '- Item 1\n'
           '$releaseNotesEndMarker\n'
-          '<a href="FlClash-0.8.96-android-arm64.apk">APK</a>\n'
+          '<a href="XClash-0.8.96-android-arm64.apk">APK</a>\n'
           '- Not part of the notes\n';
 
       expect(parseReleaseBody(body), ['Item 1']);

@@ -100,7 +100,7 @@ Future<void> tapCancel(WidgetTester tester) async {
 void main() {
   setUpAll(() {
     globalState.packageInfo = PackageInfo(
-      appName: 'FlClash',
+      appName: 'XClash',
       packageName: 'com.follow.clash',
       version: _runningVersion,
       buildNumber: '1',
@@ -175,7 +175,7 @@ void main() {
   });
 
   group('a build that updates itself', () {
-    const asset = 'FlClash-0.8.96-android-arm64.apk';
+    const asset = 'XClash-0.8.96-android-arm64.apk';
     final package = utf8.encode('package');
     final digest = sha256.convert(package).toString();
     late Directory home;
@@ -263,7 +263,7 @@ void main() {
       tester,
     ) async {
       request.releaseDio.httpClientAdapter = _ReleaseAdapter(
-        sums: '$digest  FlClash-0.8.96-android-armv7.apk\n',
+        sums: '$digest  XClash-0.8.96-android-armv7.apk\n',
         asset: () => ResponseBody.fromBytes(package, 200),
       );
 

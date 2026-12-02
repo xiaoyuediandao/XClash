@@ -1,7 +1,7 @@
 globalThis.FlClashSite = (() => {
   'use strict';
 
-  const REPO = 'https://github.com/chen08209/FlClash';
+  const REPO = 'https://github.com/xiaoyuediandao/XClash';
   const FIRST_PAGE = 6;
   const MAX_STAGGER = 16;
   const TYPE_BY_TITLE = {
@@ -17,9 +17,9 @@ globalThis.FlClashSite = (() => {
 
   const STRINGS = {
     en: {
-      pageTitle: 'FlClash – Clash Meta (mihomo) proxy client for Android, Windows, macOS and Linux',
+      pageTitle: 'XClash – Clash Meta (mihomo) proxy client for Android, Windows, macOS and Linux',
       pageDescription:
-        'FlClash is a free, open-source Clash Meta (mihomo) proxy client for Android, Windows, macOS and Linux, with rule routing, TUN mode and subscription import. No ads.',
+        'XClash is a free, open-source Clash Meta (mihomo) proxy client for Android, Windows, macOS and Linux, with rule routing, TUN mode and subscription import. No ads.',
       skip: 'Skip to downloads',
       langGroup: 'Language',
       heroFor: 'for',
@@ -27,7 +27,7 @@ globalThis.FlClashSite = (() => {
       heroRelease: (v, d) => `${v} · ${d}`,
       ctaDownload: (p) => `Download for ${p}`,
       ctaChoose: 'Choose a download',
-      ctaIos: 'FlClash does not run on iOS. Pick a build for another device below.',
+      ctaIos: 'XClash does not run on iOS. Pick a build for another device below.',
       scrollHint: 'Scroll for downloads and the changelog',
       dlTitle: 'Download',
       dlMeta: (v, d) => `Version ${v} · Released ${d}`,
@@ -91,9 +91,9 @@ globalThis.FlClashSite = (() => {
       stars: (n) => `${n} stars on GitHub`,
     },
     zh: {
-      pageTitle: 'FlClash – 基于 Clash Meta（mihomo）的多平台代理客户端，支持 Android、Windows、macOS、Linux',
+      pageTitle: 'XClash – 基于 Clash Meta（mihomo）的多平台代理客户端，支持 Android、Windows、macOS、Linux',
       pageDescription:
-        'FlClash 是免费开源的 Clash Meta（mihomo）代理客户端，支持 Android、Windows、macOS 与 Linux，提供规则分流、TUN 模式与订阅导入，没有广告。',
+        'XClash 是免费开源的 Clash Meta（mihomo）代理客户端，支持 Android、Windows、macOS 与 Linux，提供规则分流、TUN 模式与订阅导入，没有广告。',
       skip: '跳到下载',
       langGroup: '语言',
       heroFor: '适用于',
@@ -101,7 +101,7 @@ globalThis.FlClashSite = (() => {
       heroRelease: (v, d) => `${v} · ${d}`,
       ctaDownload: (p) => `下载 ${p} 版`,
       ctaChoose: '选择下载版本',
-      ctaIos: 'FlClash 不支持 iOS，可以在下方选择其他设备的版本。',
+      ctaIos: 'XClash 不支持 iOS，可以在下方选择其他设备的版本。',
       scrollHint: '向下滚动查看下载和更新日志',
       dlTitle: '下载',
       dlMeta: (v, d) => `版本 ${v} · ${d}发布`,

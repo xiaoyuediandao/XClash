@@ -120,4 +120,39 @@ void main() {
       ),
     ).called(1);
   });
+
+  test('removes the legacy FlClash autostart entry only off macOS', () async {
+    final api = _RustApi();
+    RustLib.initMock(api: api);
+    addTearDown(RustLib.dispose);
+    final executable = Platform.resolvedExecutable;
+    when(
+      () => api.crateApiLaunchSetAutostart(
+        id: any(named: 'id'),
+        displayName: any(named: 'displayName'),
+        executable: any(named: 'executable'),
+        enabled: any(named: 'enabled'),
+      ),
+    ).thenAnswer((_) async => true);
+
+    await const SystemAutostartEntry(removeLegacyId: false).setEnabled(true);
+    verifyNever(
+      () => api.crateApiLaunchSetAutostart(
+        id: 'FlClash',
+        displayName: any(named: 'displayName'),
+        executable: any(named: 'executable'),
+        enabled: any(named: 'enabled'),
+      ),
+    );
+
+    await const SystemAutostartEntry(removeLegacyId: true).setEnabled(true);
+    verify(
+      () => api.crateApiLaunchSetAutostart(
+        id: 'FlClash',
+        displayName: 'FlClash',
+        executable: executable,
+        enabled: false,
+      ),
+    ).called(1);
+  });
 }

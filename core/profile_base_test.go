@@ -454,7 +454,7 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 	}
 	rules := make([]string, 0, len(matches))
 	for _, m := range matches {
-		rules = append(rules, m[1])
+		rules = append(rules, strings.ReplaceAll(m[1], `\x2d`, "-"))
 	}
 
 	doc := map[string]any{

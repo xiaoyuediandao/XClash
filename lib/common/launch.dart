@@ -7,14 +7,21 @@ import 'package:rust_api/rust_api.dart' as rust_api;
 import 'constant.dart';
 import 'system.dart';
 
+const _legacyAutostartId = 'FlClash';
+
 abstract interface class AutostartEntry {
   Future<bool> isEnabled();
 
   Future<bool> setEnabled(bool enabled);
 }
 
-class _SystemAutostartEntry implements AutostartEntry {
-  const _SystemAutostartEntry();
+class SystemAutostartEntry implements AutostartEntry {
+  const SystemAutostartEntry({this.removeLegacyId});
+
+  final bool? removeLegacyId;
+
+  bool get _shouldRemoveLegacyId =>
+      (removeLegacyId ?? !system.isMacOS) && appName != _legacyAutostartId;
 
   @override
   Future<bool> isEnabled() => rust_api.isAutostartEnabled(
@@ -23,12 +30,24 @@ class _SystemAutostartEntry implements AutostartEntry {
   );
 
   @override
-  Future<bool> setEnabled(bool enabled) => rust_api.setAutostart(
-    id: appName,
-    displayName: appName,
-    executable: Platform.resolvedExecutable,
-    enabled: enabled,
-  );
+  Future<bool> setEnabled(bool enabled) async {
+    final executable = Platform.resolvedExecutable;
+    final updated = await rust_api.setAutostart(
+      id: appName,
+      displayName: appName,
+      executable: executable,
+      enabled: enabled,
+    );
+    if (_shouldRemoveLegacyId) {
+      await rust_api.setAutostart(
+        id: _legacyAutostartId,
+        displayName: _legacyAutostartId,
+        executable: executable,
+        enabled: false,
+      );
+    }
+    return updated;
+  }
 }
 
 class AutoLaunch {
@@ -42,7 +61,7 @@ class AutoLaunch {
   }
 
   @visibleForTesting
-  static AutostartEntry entry = const _SystemAutostartEntry();
+  static AutostartEntry entry = const SystemAutostartEntry();
 
   Future<bool> get isEnable => entry.isEnabled();
 

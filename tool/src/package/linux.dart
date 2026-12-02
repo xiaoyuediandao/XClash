@@ -168,15 +168,15 @@ String rpmSpec(PackageContext context, Map<String, dynamic> config) {
     '%description': context.description,
     '%install': [
       'mkdir -p %{buildroot}%{_bindir}',
-      'mkdir -p %{buildroot}%{_datadir}/%{name}',
+      'mkdir -p %{buildroot}%{_datadir}/$binary',
       'mkdir -p %{buildroot}%{_datadir}/applications',
       'mkdir -p %{buildroot}%{_datadir}/metainfo',
       'mkdir -p %{buildroot}%{_datadir}/pixmaps',
-      'cp -r $binary/* %{buildroot}%{_datadir}/%{name}',
-      'ln -s %{_datadir}/%{name}/$binary %{buildroot}%{_bindir}/%{name}',
-      'cp -r $binary.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop',
-      'cp -r $binary.png %{buildroot}%{_datadir}/pixmaps/%{name}.png',
-      'cp -r $binary*.xml %{buildroot}%{_datadir}/metainfo/%{name}.appdata.xml || :',
+      'cp -r $binary/* %{buildroot}%{_datadir}/$binary',
+      'ln -s %{_datadir}/$binary/$binary %{buildroot}%{_bindir}/$binary',
+      'cp -r $binary.desktop %{buildroot}%{_datadir}/applications/$binary.desktop',
+      'cp -r $binary.png %{buildroot}%{_datadir}/pixmaps/$binary.png',
+      'cp -r $binary*.xml %{buildroot}%{_datadir}/metainfo/$binary.appdata.xml || :',
     ].join('\n'),
     '%post': [
       'update-mime-database %{_datadir}/mime &> /dev/null || :',
@@ -187,9 +187,9 @@ String rpmSpec(PackageContext context, Map<String, dynamic> config) {
       ...stringList(config['postuninstall_scripts']),
     ].join('\n'),
     '%files': [
-      '%{_bindir}/%{name}',
-      '%{_datadir}/%{name}',
-      '%{_datadir}/applications/%{name}.desktop',
+      '%{_bindir}/$binary',
+      '%{_datadir}/$binary',
+      '%{_datadir}/applications/$binary.desktop',
       '%{_datadir}/metainfo',
     ].join('\n'),
   };
@@ -207,18 +207,18 @@ String rpmSpec(PackageContext context, Map<String, dynamic> config) {
     '\n\n',
     '%defattr(-,root,root)\n',
     '\n',
-    '%attr(4755, root, root) %{_datadir}/pixmaps/%{name}.png\n',
+    '%attr(4755, root, root) %{_datadir}/pixmaps/$binary.png\n',
   ].join();
 }
 
 String rpmDesktopEntry(PackageContext context, Map<String, dynamic> config) {
-  final name = (config['package_name'] ?? context.linuxBinaryName) as String;
+  final binary = context.linuxBinaryName;
   return _desktopEntry({
     'Type': 'Application',
     'Name': config['display_name'],
     'GenericName': config['generic_name'],
-    'Icon': name,
-    'Exec': '$name %U',
+    'Icon': binary,
+    'Exec': '$binary %U',
     'MimeType': _joined(stringList(config['supported_mime_type'])),
     'Categories': _joined(stringList(config['categories'])),
     'Keywords': _joined(stringList(config['keywords'])),

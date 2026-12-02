@@ -1,4 +1,4 @@
-display_name: FlClash
+display_name: XClash
 package_name: FlClash
 maintainer:
   name: chen08209
@@ -27,12 +27,13 @@ supported_mime_type:
   - x-scheme-handler/flclash
 
 keywords:
+  - XClash
   - FlClash
   - Clash
   - ClashMeta
   - Proxy
 
-generic_name: FlClash
+generic_name: XClash
 
 categories:
   - Network
