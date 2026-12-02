@@ -2,6 +2,34 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.10.3",
+      "tag": "v0.10.3",
+      "date": "2026-12-02",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "feat",
+          "entries": [
+            {
+              "id": "a668773",
+              "scope": "proxies",
+              "text": "Redesign compact 3-column Clash-style proxy grid for phone and foldable screens"
+            }
+          ]
+        },
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "a3ae442",
+              "scope": "routing",
+              "text": "Remove broad .cn direct rule so overseas .cn hosts follow GEOIP"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.10.2",
       "tag": "v0.10.2",
       "date": "2026-12-02",
