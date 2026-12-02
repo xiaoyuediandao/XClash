@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.9.9 (2026-12-02)
+
+**Features**
+
+- **app** Rename application, desktop bundles, and release artifacts to XClash with XClash OTA updates (b96cfee)
+- **profiles** Generate built-in Top500 whitelist split-tunneling with Fake-IP DNS when importing share links or Base64 subscriptions, and normalize pasted GitHub and Gist URLs to raw endpoints (2938a28)
+
 ## v0.9.8 (2026-12-01)
 
 **Bug Fixes**

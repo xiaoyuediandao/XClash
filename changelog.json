@@ -2,6 +2,29 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.9.9",
+      "tag": "v0.9.9",
+      "date": "2026-12-02",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "feat",
+          "entries": [
+            {
+              "id": "b96cfee",
+              "scope": "app",
+              "text": "Rename application, desktop bundles, and release artifacts to XClash with XClash OTA updates"
+            },
+            {
+              "id": "2938a28",
+              "scope": "profiles",
+              "text": "Generate built-in Top500 whitelist split-tunneling with Fake-IP DNS when importing share links or Base64 subscriptions, and normalize pasted GitHub and Gist URLs to raw endpoints"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.9.8",
       "tag": "v0.9.8",
       "date": "2026-12-01",
