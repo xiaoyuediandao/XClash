@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.10 (2026-12-02)
+
+**Bug Fixes**
+
+- **profiles** Disable IPv6 DNS, remove overbroad GEOSITE cn rule, and route GFW and non-CN DNS fallbacks over proxy for Top500 whitelist share links (616904a)
+
 ## v0.9.9 (2026-12-02)
 
 **Features**
