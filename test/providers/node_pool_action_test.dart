@@ -384,6 +384,71 @@ void main() {
   );
 
   test(
+    'repairCorruptedMasterPoolProfiles upgrades legacy DOMAIN-SUFFIX,cn rule on healthy pool',
+    () async {
+      final (
+        :container,
+        core: _,
+        :db,
+        writtenFiles: _,
+        providersNotifier: _,
+        proxiesAction: _,
+        :setupAction,
+      ) = await buildRealDatabaseHarness(
+        initialProxies: const [
+          CustomProxy(
+            id: 602,
+            definition: {
+              'name': 'SG-VLESS',
+              'type': 'vless',
+              'server': 'sg.example.com',
+              'port': 443,
+              'uuid': '00000000-0000-0000-0000-000000000002',
+            },
+          ),
+        ],
+      );
+
+      final master = Profile.custom(
+        label: currentAppLocalizations.nodePoolMasterProfileLabel,
+      ).copyWith(selectedMap: const {nodePoolSelectGroup: nodePoolBestGroup});
+      await db.profiles.put(master.toCompanion());
+      await db.batch((b) {
+        db.proxyGroupsDao.setProfileGroupsWithBatch(
+          master.id,
+          b,
+          buildNodePoolProxyGroups(nextId: () => snowflake.id),
+        );
+        db.rulesDao.setProfileRulesWithBatch(master.id, b, [
+          ...buildNodePoolRules(nextId: () => snowflake.id),
+          Rule.parse('DOMAIN-SUFFIX,cn,$nodePoolDirectGroup', id: snowflake.id),
+        ]);
+      });
+      container.read(profilesProvider.notifier).reorder([master]);
+      container.read(currentProfileIdProvider.notifier).value = master.id;
+      container.read(initProvider.notifier).value = true;
+      container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+
+      final repairedId = await container
+          .read(nodePoolActionProvider.notifier)
+          .repairCorruptedMasterPoolProfiles();
+
+      expect(repairedId, master.id);
+      final upgradedRules = await db.rulesDao
+          .queryProfileRules(master.id)
+          .get();
+      expect(isCurrentNodePoolRules(upgradedRules), isTrue);
+      expect(
+        upgradedRules.any(
+          (rule) => rule.rawValue == 'DOMAIN-SUFFIX,cn,$nodePoolDirectGroup',
+        ),
+        isFalse,
+      );
+      expect(setupAction.applyCount, 1);
+    },
+  );
+
+  test(
     'syncPoolProviders falls back to full applyProfile when sideLoad fails',
     () async {
       final (

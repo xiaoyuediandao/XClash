@@ -622,6 +622,18 @@ bool isHealthyNodePoolGroups(List<ProxyGroup> groups) {
       (failover.use?.contains(kNodePoolAllProvider) ?? false);
 }
 
+bool isCurrentNodePoolRules(List<Rule> rules) {
+  if (rules.length != shareLinkTop500WhitelistRules.length) {
+    return false;
+  }
+  for (final rule in rules) {
+    if (rule.rawValue == 'DOMAIN-SUFFIX,cn,$nodePoolDirectGroup') {
+      return false;
+    }
+  }
+  return true;
+}
+
 List<ProxyGroup> buildNodePoolProxyGroups({required int Function() nextId}) {
   return [
     ProxyGroup(

@@ -140,15 +140,14 @@ class NodePoolAction extends _$NodePoolAction {
       if (!usesPool && !isMasterName) {
         continue;
       }
-      final ruleCount = await database.rulesDao
-          .profileRulesCount(profile.id)
-          .getSingle();
+      final rules = await database.rulesDao.queryProfileRules(profile.id).get();
       candidates.add((
         profile: profile,
         groups: groups,
-        ruleCount: ruleCount,
+        ruleCount: rules.length,
         isMasterName: isMasterName,
-        isHealthy: isHealthyNodePoolGroups(groups) && ruleCount > 0,
+        isHealthy:
+            isHealthyNodePoolGroups(groups) && isCurrentNodePoolRules(rules),
       ));
     }
 

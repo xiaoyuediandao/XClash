@@ -449,8 +449,8 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 	}
 	rulePattern := regexp.MustCompile(`(?m)^\s*'([^']+)',\s*$`)
 	matches := rulePattern.FindAllStringSubmatch(string(dartSrc)[idx+len(marker):], -1)
-	if len(matches) != 784 {
-		t.Fatalf("parsed %d rules from share_link_profile.dart, want 784", len(matches))
+	if len(matches) != 783 {
+		t.Fatalf("parsed %d rules from share_link_profile.dart, want 783", len(matches))
 	}
 	rules := make([]string, 0, len(matches))
 	for _, m := range matches {
@@ -548,8 +548,8 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadConfigWithBase: %v", err)
 	}
-	if len(cfg.Rules) != 785 {
-		t.Fatalf("merged rules = %d, want 785", len(cfg.Rules))
+	if len(cfg.Rules) != 784 {
+		t.Fatalf("merged rules = %d, want 784", len(cfg.Rules))
 	}
 	if got := cfg.Proxies["🚀 节点选择"].Adapter().(interface{ Now() string }).Now(); got != "Node-Primary" {
 		t.Errorf("🚀 节点选择 default = %q, want Node-Primary", got)
@@ -588,7 +588,10 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 		{host: "added-first.test", want: "DIRECT"},
 		{host: "www.baidu.com", want: "🎯 全球直连"},
 		{host: "www.bilibili.com", want: "🎯 全球直连"},
-		{host: "www.12306.cn", want: "🎯 全球直连"},
+		{host: "www.12306.cn", resolvedIP: "220.181.105.1", want: "🎯 全球直连"},
+		{host: "ip111.cn", resolvedIP: "122.114.192.226", want: "🎯 全球直连"},
+		{host: "us.ip111.cn", resolvedIP: "162.222.90.70", want: "🚀 节点选择"},
+		{host: "sspanel.net", resolvedIP: "31.13.82.33", want: "🚀 节点选择"},
 		{host: "www.apple.com", want: "🎯 全球直连"},
 		{host: "music.163.com", resolvedIP: "59.111.160.195", want: "🎯 全球直连"},
 		{host: "www.xiaohongshu.com", resolvedIP: "59.111.160.195", want: "🎯 全球直连"},
