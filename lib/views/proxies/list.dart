@@ -5,6 +5,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/profiles/node_pool.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,7 +22,9 @@ const _groupMaxColumns = 3;
 const _lastRowGrowth = _headerInset - proxyGridSpacing;
 
 class ProxiesListView extends ConsumerStatefulWidget {
-  const ProxiesListView({super.key});
+  const ProxiesListView({super.key, this.allowAddNode = false});
+
+  final bool allowAddNode;
 
   @override
   ConsumerState<ProxiesListView> createState() => _ProxiesListViewState();
@@ -182,6 +185,14 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
           nullStatus: NullStatus(
             illustration: NullStatusIllustration.proxies,
             label: appLocalizations.nullTip(appLocalizations.proxies),
+            action: widget.allowAddNode && !isSearching
+                ? TonalButton(
+                    size: TonalButtonSize.bar,
+                    glyph: AppGlyphs.addCircle,
+                    label: appLocalizations.addToNodePool,
+                    onPressed: () => showAddToNodePoolDialog(context, ref),
+                  )
+                : null,
           ),
           child: WidthBuilder(
             builder: (_, maxWidth) {

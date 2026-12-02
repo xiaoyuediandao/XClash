@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
@@ -692,6 +693,54 @@ void main() {
     expect(key.currentState?.currentGroup?.name, 'B');
     expect(isTabSelected(tester, 'B'), isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('group cards show active strategy node in standard and compact', (
+    tester,
+  ) async {
+    const autoGroup = Group(
+      type: GroupType.URLTest,
+      name: 'Auto',
+      now: 'SG-01',
+      all: [Proxy(name: 'SG-01', type: 'Vless')],
+    );
+    const selectGroup = Group(
+      type: GroupType.Selector,
+      name: 'Select',
+      now: 'Auto',
+      all: [Proxy(name: 'Auto', type: 'URLTest')],
+    );
+    final container = ProviderContainer(
+      overrides: [
+        groupsProvider.overrideWithBuild((_, _) => [selectGroup, autoGroup]),
+        currentGroupsStateProvider.overrideWithValue(
+          const GroupsState(value: [selectGroup, autoGroup]),
+        ),
+        proxiesTabStateProvider.overrideWithValue(
+          const ProxiesTabState(
+            groups: [selectGroup, autoGroup],
+            currentGroupName: 'Select',
+            proxyCardType: ProxyCardType.compact,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    globalState.container = container;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: ProxiesView()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('URLTest(SG-01)'), findsOneWidget);
+    expect(
+      find.byTooltip(currentAppLocalizations.addToNodePool),
+      findsOneWidget,
+    );
   });
 }
 

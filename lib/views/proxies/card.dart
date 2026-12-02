@@ -164,9 +164,7 @@ class ProxyCard extends ConsumerWidget {
               children: [
                 Flexible(
                   flex: 1,
-                  child: TooltipText(
-                    text: Text(proxy.type, maxLines: 1, style: typeStyle),
-                  ),
+                  child: _ProxyDesc(proxy: proxy, style: typeStyle),
                 ),
                 delayText,
               ],

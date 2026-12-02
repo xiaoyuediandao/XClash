@@ -16,10 +16,16 @@ const _tabPadding = 16.0;
 /// built: each chip's width comes from its label, so the strip can scroll to
 /// one it has not built.
 class GroupTabs extends StatefulWidget {
-  const GroupTabs({super.key, required this.controller, required this.groups});
+  const GroupTabs({
+    super.key,
+    required this.controller,
+    required this.groups,
+    this.trailing,
+  });
 
   final TabController controller;
   final List<Group> groups;
+  final Widget? trailing;
 
   @override
   State<GroupTabs> createState() => _GroupTabsState();
@@ -169,7 +175,7 @@ class _GroupTabsState extends State<GroupTabs> {
       scrollDirection: Axis.horizontal,
       padding: EdgeInsetsDirectional.only(
         start: _stripInset,
-        end: hasMore ? 0 : _stripInset,
+        end: hasMore || widget.trailing != null ? 0 : _stripInset,
       ),
       itemExtentBuilder: (index, _) => index < extents.widths.length
           ? extents.widths[index] + (index < last ? _tabSpacing : 0)
@@ -222,10 +228,14 @@ class _GroupTabsState extends State<GroupTabs> {
                   ),
                 ),
               ),
-              if (hasMore)
+              if (hasMore || widget.trailing != null)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(start: 8, end: 16),
-                  child: moreButton,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 8,
+                    children: [if (hasMore) moreButton!, ?widget.trailing],
+                  ),
                 ),
             ],
           );

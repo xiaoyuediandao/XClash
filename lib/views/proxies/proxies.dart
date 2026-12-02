@@ -3,6 +3,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/profiles/node_pool.dart';
 import 'package:fl_clash/views/proxies/list.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -26,7 +27,10 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
 
   // The same instance on every build, so the bar changing with the current
   // group or its delay test leaves the page alone.
-  late final _tabView = ProxiesTabView(key: _proxiesTabKey);
+  late final _tabView = ProxiesTabView(
+    key: _proxiesTabKey,
+    allowAddNode: !widget.picker,
+  );
   bool _isTab = false;
 
   void _updateStyle(
@@ -110,6 +114,26 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
               state.copyWith(hideTimeoutProxies: !state.hideTimeoutProxies),
         ),
       ),
+      PopupMenuItem(
+        glyph: AppGlyphs.layers,
+        label: appLocalizations.nodePool,
+        subItems: [
+          PopupMenuItem(
+            glyph: AppGlyphs.addCircle,
+            label: appLocalizations.addToNodePool,
+            onPressed: () {
+              showAddToNodePoolDialog(context, ref);
+            },
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.layers,
+            label: appLocalizations.nodePool,
+            onPressed: () {
+              pushNestedPage<void>(context, const NodePoolView());
+            },
+          ),
+        ],
+      ),
     ];
   }
 
@@ -176,7 +200,7 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
       searchState: AppBarSearchState(onSearch: _onSearch),
       body: switch (style.type) {
         ProxiesType.tab => _tabView,
-        ProxiesType.list => const ProxiesListView(),
+        ProxiesType.list => ProxiesListView(allowAddNode: !picker),
       },
     );
   }

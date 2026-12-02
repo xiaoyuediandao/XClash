@@ -5,6 +5,8 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/common.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/profiles/node_pool.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,7 +16,9 @@ import 'common.dart';
 import 'group_tabs.dart';
 
 class ProxiesTabView extends ConsumerStatefulWidget {
-  const ProxiesTabView({super.key});
+  const ProxiesTabView({super.key, this.allowAddNode = false});
+
+  final bool allowAddNode;
 
   static Map<String, PageStorageKey> pageListStoreMap = {};
 
@@ -182,6 +186,14 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
       nullStatus: NullStatus(
         illustration: NullStatusIllustration.proxies,
         label: appLocalizations.nullTip(appLocalizations.proxies),
+        action: widget.allowAddNode && !isSearching
+            ? TonalButton(
+                size: TonalButtonSize.bar,
+                glyph: AppGlyphs.addCircle,
+                label: appLocalizations.addToNodePool,
+                onPressed: () => showAddToNodePoolDialog(context, ref),
+              )
+            : null,
       ),
       child: controller == null
           ? const SizedBox.shrink()
@@ -193,7 +205,23 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
                       top: context.contentTopPadding - context.appBarInset,
                       bottom: 16,
                     ),
-                    child: GroupTabs(controller: controller, groups: groups),
+                    child: GroupTabs(
+                      controller: controller,
+                      groups: groups,
+                      trailing: widget.allowAddNode
+                          ? TonalButtonTheme(
+                              size: TonalButtonSize.section,
+                              child: ElasticPress(
+                                child: IconButton(
+                                  tooltip: appLocalizations.addToNodePool,
+                                  onPressed: () =>
+                                      showAddToNodePoolDialog(context, ref),
+                                  icon: const GlyphIcon(AppGlyphs.addCircle),
+                                ),
+                              ),
+                            )
+                          : null,
+                    ),
                   ),
                   Expanded(
                     child: WidthBuilder(
