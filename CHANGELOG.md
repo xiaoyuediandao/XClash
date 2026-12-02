@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.10.3 (2026-12-02)
+
+**Features**
+
+- **proxies** Redesign compact 3-column Clash-style proxy grid for phone and foldable screens (a668773)
+
+**Bug Fixes**
+
+- **routing** Remove broad .cn direct rule so overseas .cn hosts follow GEOIP (a3ae442)
+
 ## v0.10.2 (2026-12-02)
 
 **Bug Fixes**
