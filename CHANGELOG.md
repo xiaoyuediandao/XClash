@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.11 (2026-12-02)
+
+**Bug Fixes**
+
+- **profiles** Keep Top500 whitelist share-link tests and formatting aligned for release packaging (8015f5d)
+
 ## v0.9.10 (2026-12-02)
 
 **Bug Fixes**
