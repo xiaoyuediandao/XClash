@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.10.2 (2026-12-02)
+
+**Bug Fixes**
+
+- **node-pool** Repair partial or legacy master pool profiles on startup and migrate proxies view to compact tabs (55660e2)
+
 ## v0.10.1 (2026-12-02)
 
 **Features**

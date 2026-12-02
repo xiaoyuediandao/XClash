@@ -2,6 +2,24 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.10.2",
+      "tag": "v0.10.2",
+      "date": "2026-12-02",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "55660e2",
+              "scope": "node-pool",
+              "text": "Repair partial or legacy master pool profiles on startup and migrate proxies view to compact tabs"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.10.1",
       "tag": "v0.10.1",
       "date": "2026-12-02",
