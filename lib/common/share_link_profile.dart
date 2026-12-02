@@ -48,7 +48,7 @@ Map<String, Object?> buildShareLinkProfileConfig(
     proxyNames.add(name);
   }
   return {
-    'dns': _shareLinkDnsConfig,
+    'dns': shareLinkDnsConfig,
     'proxies': proxies,
     'proxy-groups': [
       {
@@ -62,11 +62,11 @@ Map<String, Object?> buildShareLinkProfileConfig(
         'proxies': ['DIRECT', shareLinkSelectGroup],
       },
     ],
-    'rules': _shareLinkTop500WhitelistRules,
+    'rules': shareLinkTop500WhitelistRules,
   };
 }
 
-const Map<String, Object?> _shareLinkDnsConfig = {
+const Map<String, Object?> shareLinkDnsConfig = {
   'enable': true,
   'ipv6': false,
   'respect-rules': true,
@@ -91,7 +91,10 @@ const Map<String, Object?> _shareLinkDnsConfig = {
     'https://dns.alidns.com/dns-query',
   ],
   'nameserver-policy': {
-    'geosite:gfw': ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query'],
+    'geosite:gfw,geolocation-!cn': [
+      'https://1.1.1.1/dns-query',
+      'https://8.8.8.8/dns-query',
+    ],
   },
   'nameserver': [
     'https://doh.pub/dns-query',
@@ -105,6 +108,9 @@ const Map<String, Object?> _shareLinkDnsConfig = {
     'ipcidr': ['240.0.0.0/4', '0.0.0.0/32', '127.0.0.1/32'],
   },
 };
+
+const List<String> shareLinkTop500WhitelistRules =
+    _shareLinkTop500WhitelistRules;
 
 const List<String> _shareLinkTop500WhitelistRules = [
   'DOMAIN-SUFFIX,icloud-content.com,🎯 全球直连',
@@ -880,6 +886,7 @@ const List<String> _shareLinkTop500WhitelistRules = [
   'DOMAIN-SUFFIX,zoom.us,🎯 全球直连',
   'DOMAIN-SUFFIX,cn,🎯 全球直连',
   'GEOSITE,gfw,🚀 节点选择',
+  'GEOSITE,geolocation-!cn,🚀 节点选择',
   'GEOIP,private,DIRECT,no-resolve',
   'GEOIP,CN,🎯 全球直连',
   'IP-CIDR,192.168.0.0/16,DIRECT,no-resolve',

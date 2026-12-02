@@ -449,8 +449,8 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 	}
 	rulePattern := regexp.MustCompile(`(?m)^\s*'([^']+)',\s*$`)
 	matches := rulePattern.FindAllStringSubmatch(string(dartSrc)[idx+len(marker):], -1)
-	if len(matches) != 783 {
-		t.Fatalf("parsed %d rules from share_link_profile.dart, want 783", len(matches))
+	if len(matches) != 784 {
+		t.Fatalf("parsed %d rules from share_link_profile.dart, want 784", len(matches))
 	}
 	rules := make([]string, 0, len(matches))
 	for _, m := range matches {
@@ -477,7 +477,7 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 				"https://dns.alidns.com/dns-query",
 			},
 			"nameserver-policy": map[string]any{
-				"geosite:gfw": []string{
+				"geosite:gfw,geolocation-!cn": []string{
 					"https://1.1.1.1/dns-query",
 					"https://8.8.8.8/dns-query",
 				},
@@ -548,8 +548,8 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadConfigWithBase: %v", err)
 	}
-	if len(cfg.Rules) != 784 {
-		t.Fatalf("merged rules = %d, want 784", len(cfg.Rules))
+	if len(cfg.Rules) != 785 {
+		t.Fatalf("merged rules = %d, want 785", len(cfg.Rules))
 	}
 	if got := cfg.Proxies["🚀 节点选择"].Adapter().(interface{ Now() string }).Now(); got != "Node-Primary" {
 		t.Errorf("🚀 节点选择 default = %q, want Node-Primary", got)
@@ -558,43 +558,57 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 		t.Errorf("🎯 全球直连 default = %q, want DIRECT", got)
 	}
 
-	matchTarget := func(host string, dstIP string) string {
+	matchTarget := func(host string, dstIP string, resolvedIP string) string {
 		md := &constant.Metadata{Host: host, DstPort: 443}
 		if dstIP != "" {
 			md.DstIP = netip.MustParseAddr(dstIP)
 		}
+		helper := constant.RuleMatchHelper{}
+		if resolvedIP != "" {
+			helper.ResolveIP = func() {
+				if md.DstIP.IsValid() {
+					return
+				}
+				md.DstIP = netip.MustParseAddr(resolvedIP)
+			}
+		}
 		for _, rule := range cfg.Rules {
-			if matched, adapter := rule.Match(md, constant.RuleMatchHelper{}); matched {
+			if matched, adapter := rule.Match(md, helper); matched {
 				return adapter
 			}
 		}
 		return "DIRECT"
 	}
 	routingCases := []struct {
-		host string
-		ip   string
-		want string
+		host       string
+		ip         string
+		resolvedIP string
+		want       string
 	}{
 		{host: "added-first.test", want: "DIRECT"},
 		{host: "www.baidu.com", want: "🎯 全球直连"},
 		{host: "www.bilibili.com", want: "🎯 全球直连"},
 		{host: "www.12306.cn", want: "🎯 全球直连"},
 		{host: "www.apple.com", want: "🎯 全球直连"},
-		{host: "music.163.com", ip: "59.111.160.195", want: "🎯 全球直连"},
-		{host: "cf-ns.com", ip: "1.0.0.1", want: "🚀 节点选择"},
-		{host: "api-ipv4.ip.sb", want: "🚀 节点选择"},
+		{host: "music.163.com", resolvedIP: "59.111.160.195", want: "🎯 全球直连"},
+		{host: "www.xiaohongshu.com", resolvedIP: "59.111.160.195", want: "🎯 全球直连"},
+		{host: "cf-ns.com", resolvedIP: "1.0.0.1", want: "🚀 节点选择"},
+		{host: "api-ipv4.ip.sb", resolvedIP: "59.111.160.195", want: "🚀 节点选择"},
+		{host: "openai.com", resolvedIP: "59.111.160.195", want: "🚀 节点选择"},
+		{host: "discord.com", resolvedIP: "59.111.160.195", want: "🚀 节点选择"},
+		{host: "reddit.com", resolvedIP: "59.111.160.195", want: "🚀 节点选择"},
 		{host: "news-client-search.apple.com", want: "🚀 节点选择"},
-		{host: "www.google.com", want: "🚀 节点选择"},
-		{host: "www.youtube.com", want: "🚀 节点选择"},
-		{host: "github.com", want: "🚀 节点选择"},
-		{host: "chatgpt.com", want: "🚀 节点选择"},
-		{host: "claude.ai", want: "🚀 节点选择"},
-		{host: "unlisted-foreign.example", want: "🚀 节点选择"},
+		{host: "www.google.com", resolvedIP: "59.111.160.195", want: "🚀 节点选择"},
+		{host: "www.youtube.com", resolvedIP: "59.111.160.195", want: "🚀 节点选择"},
+		{host: "github.com", resolvedIP: "59.111.160.195", want: "🚀 节点选择"},
+		{host: "chatgpt.com", resolvedIP: "59.111.160.195", want: "🚀 节点选择"},
+		{host: "claude.ai", resolvedIP: "59.111.160.195", want: "🚀 节点选择"},
+		{host: "unlisted-foreign.example", resolvedIP: "1.1.1.1", want: "🚀 节点选择"},
 		{ip: "192.168.1.1", want: "DIRECT"},
 	}
 	for _, tc := range routingCases {
-		if got := matchTarget(tc.host, tc.ip); got != tc.want {
-			t.Errorf("match(%q, %q) = %q, want %q", tc.host, tc.ip, got, tc.want)
+		if got := matchTarget(tc.host, tc.ip, tc.resolvedIP); got != tc.want {
+			t.Errorf("match(%q, ip=%q, resolved=%q) = %q, want %q", tc.host, tc.ip, tc.resolvedIP, got, tc.want)
 		}
 	}
 

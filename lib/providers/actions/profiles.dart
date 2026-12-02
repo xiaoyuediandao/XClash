@@ -83,6 +83,11 @@ class ProfilesAction extends _$ProfilesAction {
     ref.read(currentProfileIdProvider.notifier).value = profile.id;
   }
 
+  void _activateProfile(Profile profile) {
+    ref.read(profilesProvider.notifier).put(profile);
+    ref.read(currentProfileIdProvider.notifier).value = profile.id;
+  }
+
   Future<List<Profile>> providerUsers(Profile profile) async {
     if (profile.type == ProfileType.custom) {
       return const [];
@@ -221,13 +226,13 @@ class ProfilesAction extends _$ProfilesAction {
       title: currentAppLocalizations.addProfile,
     );
     if (profile != null) {
-      putProfile(profile);
+      _activateProfile(profile);
     }
   }
 
   int addCustomProfile(String label) {
     final profile = Profile.custom(label: label);
-    putProfile(profile);
+    _activateProfile(profile);
     return profile.id;
   }
 
@@ -387,7 +392,7 @@ class ProfilesAction extends _$ProfilesAction {
       title: currentAppLocalizations.addProfile,
     );
     if (profile != null) {
-      putProfile(profile);
+      _activateProfile(profile);
     }
   }
 
@@ -399,14 +404,15 @@ class ProfilesAction extends _$ProfilesAction {
       for (final link in links)
         if (link.isShareLink) link,
     ];
+    final items = [
+      for (final link in links)
+        if (!link.isShareLink)
+          (profile: Profile.normal(url: link), shareLinks: const <String>[])
+        else if (link == shareLinks.first)
+          (profile: Profile.normal(), shareLinks: shareLinks),
+    ];
     await globalState.batchRun(
-      [
-        for (final link in links)
-          if (!link.isShareLink)
-            (profile: Profile.normal(url: link), shareLinks: const <String>[])
-          else if (link == shareLinks.first)
-            (profile: Profile.normal(), shareLinks: shareLinks),
-      ],
+      items,
       (item) async => putProfile(
         await (item.shareLinks.isEmpty
             ? _download(item.profile)
@@ -416,6 +422,14 @@ class ProfilesAction extends _$ProfilesAction {
       concurrency: maxConcurrentImports,
       tag: LoadingTag.profiles,
     );
+    final profiles = ref.read(profilesProvider);
+    final activatedId = [
+      for (final item in items)
+        if (profiles.getProfile(item.profile.id) != null) item.profile.id,
+    ].lastOrNull;
+    if (activatedId != null) {
+      ref.read(currentProfileIdProvider.notifier).value = activatedId;
+    }
   }
 
   Future<Profile> _download(Profile profile) {

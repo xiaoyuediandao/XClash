@@ -33,7 +33,7 @@ void main() {
       ]);
       expect(dns['fallback-lazy-query'], isTrue);
       expect(dns['nameserver-policy'], {
-        'geosite:gfw': [
+        'geosite:gfw,geolocation-!cn': [
           'https://1.1.1.1/dns-query',
           'https://8.8.8.8/dns-query',
         ],
@@ -64,11 +64,16 @@ void main() {
       ]);
 
       final rules = config['rules']! as List<String>;
-      expect(rules, hasLength(783));
+      expect(rules, hasLength(784));
       expect(rules.last, 'MATCH,$shareLinkSelectGroup');
       expect(rules, isNot(contains('GEOSITE,cn,$shareLinkDirectGroup')));
       expect(rules, contains('DOMAIN-SUFFIX,cn,$shareLinkDirectGroup'));
       expect(rules, contains('GEOSITE,gfw,$shareLinkSelectGroup'));
+      expect(rules, contains('GEOSITE,geolocation-!cn,$shareLinkSelectGroup'));
+      expect(
+        rules.indexOf('GEOSITE,geolocation-!cn,$shareLinkSelectGroup'),
+        lessThan(rules.indexOf('GEOIP,CN,$shareLinkDirectGroup')),
+      );
       expect(rules, contains('GEOIP,private,DIRECT,no-resolve'));
       expect(rules, contains('GEOIP,CN,$shareLinkDirectGroup'));
       expect(
@@ -172,7 +177,7 @@ void main() {
         ));
         expect(imported.proxies, hasLength(1));
         expect(imported.proxyGroups, hasLength(2));
-        expect(imported.rules, hasLength(783));
+        expect(imported.rules, hasLength(784));
         expect(imported.rules.last.ruleAction, RuleAction.MATCH);
 
         final groups = [

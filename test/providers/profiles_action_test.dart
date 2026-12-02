@@ -7,6 +7,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/state.dart';
@@ -165,6 +166,29 @@ void main() {
         '$shareLinkSelectGroup-01',
       );
     });
+
+    test(
+      'switches selection to a newly imported share link even when an older profile was active',
+      () async {
+        final legacy = Profile.normal(label: 'Legacy');
+        container.read(profilesActionProvider.notifier).putProfile(legacy);
+        expect(container.read(currentProfileIdProvider), legacy.id);
+
+        const link = 'vless://id@sg.example.com:443#SG-New';
+        decodesTo(link, [
+          {'name': 'SG-New', 'type': 'vless', 'server': 'sg.example.com'},
+        ]);
+
+        await container
+            .read(profilesActionProvider.notifier)
+            .addProfileFromLink(link);
+
+        final added = container
+            .read(profilesProvider)
+            .firstWhere((p) => p.label == 'SG-New');
+        expect(container.read(currentProfileIdProvider), added.id);
+      },
+    );
 
     testWidgets('reports a link no proxy can be read from and adds nothing', (
       tester,
