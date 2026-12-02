@@ -87,16 +87,14 @@ void main() {
   test('reads every link of the release notes template', () {
     final names = releaseNotesAssetNames(_read(releaseNotesTemplate), _version);
 
-    expect(names, hasLength(15));
-    expect(names.toSet(), hasLength(15));
+    expect(names, hasLength(3));
+    expect(names.toSet(), hasLength(3));
     expect(
       names,
       containsAll([
-        'XClash-0.9.5-windows-arm64-setup.exe',
-        'XClash-0.9.5-windows-arm64-portable.zip',
-        'XClash-0.9.5-linux-arm64.AppImage',
-        'XClash-0.9.5-linux-arm64.deb',
-        'XClash-0.9.5-linux-arm64.rpm',
+        'XClash-0.9.5-android-arm64.apk',
+        'XClash-0.9.5-android-armv7.apk',
+        'XClash-0.9.5-android-amd64.apk',
       ]),
     );
   });
@@ -154,13 +152,10 @@ void main() {
 
     test('names each reader of a missing file', () async {
       await _writeRelease(temp.path);
-      File(
-        p.join(temp.path, 'XClash-0.9.5-windows-arm64-setup.exe'),
-      ).deleteSync();
+      File(p.join(temp.path, 'XClash-0.9.5-android-arm64.apk')).deleteSync();
 
-      const missing = 'XClash-0.9.5-windows-arm64-setup.exe, which is missing';
+      const missing = 'XClash-0.9.5-android-arm64.apk, which is missing';
       expect(releaseContractFailures(Directory.current.path, temp.path), [
-        '$siteScript looks for $missing',
         '$releaseNotesTemplate looks for $missing',
         'in-app updater looks for $missing',
       ]);

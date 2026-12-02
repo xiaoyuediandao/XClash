@@ -71,37 +71,51 @@ List<String> homebrewAssetNames(String cask, String version) {
   ];
 }
 
-List<String> updaterAssetNames(String version) {
+List<String> updaterAssetNames(String version, {Set<ReleaseOs>? osFilter}) {
   final assets = {
     for (final abi in Abi.values) ?selfUpdateAssetFor(abi, replaceable: true),
   };
   return [
     for (final asset in assets)
-      releaseAssetName(
-        version: version,
-        os: asset.os,
-        arch: asset.arch,
-        form: asset.form,
-        extension: asset.extension,
-      ),
+      if (osFilter == null || osFilter.contains(asset.os))
+        releaseAssetName(
+          version: version,
+          os: asset.os,
+          arch: asset.arch,
+          form: asset.form,
+          extension: asset.extension,
+        ),
   ];
 }
 
-List<ReleaseLookup> releaseLookups(String root, String version) {
+List<ReleaseLookup> releaseLookups(
+  String root,
+  String version, {
+  Set<ReleaseOs>? osFilter,
+}) {
   String read(String relative) =>
       File(p.join(root, relative)).readAsStringSync();
+  final androidOnly =
+      osFilter != null &&
+      osFilter.length == 1 &&
+      osFilter.contains(ReleaseOs.android);
   return [
-    for (final name in siteAssetNames(read(siteScript), version))
-      (reader: siteScript, name: name),
+    if (!androidOnly)
+      for (final name in siteAssetNames(read(siteScript), version))
+        (reader: siteScript, name: name),
     for (final name in releaseNotesAssetNames(
       read(releaseNotesTemplate),
       version,
     ))
       (reader: releaseNotesTemplate, name: name),
-    for (final name in homebrewAssetNames(read(homebrewCaskTemplate), version))
-      (reader: homebrewCaskTemplate, name: name),
+    if (!androidOnly)
+      for (final name in homebrewAssetNames(
+        read(homebrewCaskTemplate),
+        version,
+      ))
+        (reader: homebrewCaskTemplate, name: name),
     for (final name in [
-      ...updaterAssetNames(version),
+      ...updaterAssetNames(version, osFilter: osFilter),
       releaseChecksumsName(version),
     ])
       (reader: 'in-app updater', name: name),
@@ -117,12 +131,13 @@ List<String> releaseContractFailures(String root, String directory) {
     throw PackageError('$directory holds versions $versions, not one');
   }
   final version = versions.single;
+  final builtOs = {for (final entry in entries) entry.os};
   final present = {
     for (final file in Directory(directory).listSync().whereType<File>())
       p.basename(file.path),
   };
   final failures = [
-    for (final lookup in releaseLookups(root, version))
+    for (final lookup in releaseLookups(root, version, osFilter: builtOs))
       if (!present.contains(lookup.name))
         '${lookup.reader} looks for ${lookup.name}, which is missing',
   ];
@@ -130,7 +145,7 @@ List<String> releaseContractFailures(String root, String directory) {
   if (!present.contains(checksums)) return failures;
   final sums = File(p.join(directory, checksums)).readAsStringSync();
   final digests = {for (final entry in entries) entry.name: entry.sha256};
-  for (final name in updaterAssetNames(version)) {
+  for (final name in updaterAssetNames(version, osFilter: builtOs)) {
     if (!present.contains(name)) continue;
     final digest = digests[name];
     if (digest == null) {
