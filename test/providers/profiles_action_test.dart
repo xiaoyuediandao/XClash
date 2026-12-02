@@ -95,6 +95,23 @@ void main() {
       expect(await savedProxies(profile), [
         {'name': 'HK', 'type': 'vless', 'server': 'hk.example.com'},
       ]);
+      final saved = loadYaml(await (await profile.file).readAsString()) as Map;
+      expect((saved['dns'] as Map)['enable'], isTrue);
+      final groups = saved['proxy-groups'] as List;
+      expect(groups, [
+        {
+          'name': shareLinkSelectGroup,
+          'type': 'select',
+          'proxies': ['HK', 'DIRECT'],
+        },
+        {
+          'name': shareLinkDirectGroup,
+          'type': 'select',
+          'proxies': ['DIRECT', shareLinkSelectGroup],
+        },
+      ]);
+      final rules = saved['rules'] as List;
+      expect(rules.last, 'MATCH,$shareLinkSelectGroup');
       verify(() => core.validateConfig(any())).called(1);
     });
 
@@ -125,6 +142,28 @@ void main() {
 
       final profile = container.read(profilesProvider).single;
       expect((await savedProxies(profile)).single['name'], 'DIRECT-01');
+    });
+
+    test('moves a proxy off a built-in template group name', () async {
+      const link =
+          'vless://id@t.example.com:443#%F0%9F%9A%80%20%E8%8A%82%E7%82%B9%E9%80%89%E6%8B%A9';
+      decodesTo(link, [
+        {
+          'name': shareLinkSelectGroup,
+          'type': 'vless',
+          'server': 't.example.com',
+        },
+      ]);
+
+      await container
+          .read(profilesActionProvider.notifier)
+          .addProfileFromLink(link);
+
+      final profile = container.read(profilesProvider).single;
+      expect(
+        (await savedProxies(profile)).single['name'],
+        '$shareLinkSelectGroup-01',
+      );
     });
 
     testWidgets('reports a link no proxy can be read from and adds nothing', (

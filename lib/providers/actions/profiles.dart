@@ -442,8 +442,7 @@ class ProfilesAction extends _$ProfilesAction {
   Future<Profile> _fromShareLinks(Profile profile, List<String> links) async {
     final appLocalizations = currentAppLocalizations;
     final decoded = await _core.decodeShareLinks(links);
-    final taken = {...reservedCustomProxyNames};
-    final proxies = <Map<String, dynamic>>[];
+    final rawProxies = <Map<String, dynamic>>[];
     for (final (index, definitions) in decoded.indexed) {
       if (definitions.isEmpty) {
         throw MessageException(
@@ -452,16 +451,15 @@ class ProfilesAction extends _$ProfilesAction {
               : appLocalizations.shareLinkUnreadable(links[index]),
         );
       }
-      for (final definition in definitions) {
-        final name = freeProxyName(linkProxyName(definition), taken);
-        proxies.add({...definition, 'name': name});
-      }
+      rawProxies.addAll(definitions);
     }
+    final configMap = buildShareLinkProfileConfig(rawProxies);
+    final proxies = configMap['proxies']! as List<Map<String, dynamic>>;
     final first = proxies.first['name'] as String;
     final label = proxies.length == 1
         ? first
         : appLocalizations.proxiesProfileLabel(first, proxies.length);
-    final config = await encodeYamlTask({'proxies': proxies});
+    final config = await encodeYamlTask(configMap);
     return profile
         .copyWith(label: profile.label.takeFirstValid([label]))
         .saveFile(

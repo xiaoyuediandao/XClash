@@ -1,0 +1,190 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/state.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yaml/yaml.dart';
+
+void main() {
+  group('buildShareLinkProfileConfig', () {
+    test('builds Fake-IP DNS, acyclic groups, and Top500 whitelist rules', () {
+      final config = buildShareLinkProfileConfig([
+        {
+          'name': 'Node-A',
+          'type': 'vless',
+          'server': 'node.example.com',
+          'port': 443,
+        },
+      ]);
+
+      final dns = config['dns']! as Map<String, Object?>;
+      expect(dns['enable'], isTrue);
+      expect(dns['enhanced-mode'], 'fake-ip');
+      expect(dns['default-nameserver'], isNotEmpty);
+      expect(dns['nameserver'], isNotEmpty);
+
+      final proxies = config['proxies']! as List<Map<String, dynamic>>;
+      expect(proxies, [
+        {
+          'name': 'Node-A',
+          'type': 'vless',
+          'server': 'node.example.com',
+          'port': 443,
+        },
+      ]);
+
+      final groups = config['proxy-groups']! as List<Map<String, Object?>>;
+      expect(groups, [
+        {
+          'name': shareLinkSelectGroup,
+          'type': 'select',
+          'proxies': ['Node-A', 'DIRECT'],
+        },
+        {
+          'name': shareLinkDirectGroup,
+          'type': 'select',
+          'proxies': ['DIRECT', shareLinkSelectGroup],
+        },
+      ]);
+
+      final rules = config['rules']! as List<String>;
+      expect(rules, hasLength(784));
+      expect(rules.last, 'MATCH,$shareLinkSelectGroup');
+      expect(rules, contains('GEOSITE,cn,$shareLinkDirectGroup'));
+      expect(rules, contains('GEOSITE,gfw,$shareLinkSelectGroup'));
+      expect(rules, contains('GEOIP,private,DIRECT,no-resolve'));
+      expect(rules, contains('GEOIP,CN,$shareLinkDirectGroup'));
+      expect(
+        rules.indexOf(
+          'DOMAIN,news-client-search.apple.com,$shareLinkSelectGroup',
+        ),
+        lessThan(
+          rules.indexOf('DOMAIN-SUFFIX,apple.com,$shareLinkDirectGroup'),
+        ),
+      );
+      expect(
+        rules.where(
+          (rule) =>
+              rule.contains(',REJECT') ||
+              rule.contains(',REJECT-DROP') ||
+              rule.startsWith('RULE-SET,'),
+        ),
+        isEmpty,
+      );
+    });
+
+    test(
+      'moves proxies off reserved, template-group, empty, and duplicate names',
+      () {
+        expect(
+          reservedShareLinkProxyNames,
+          containsAll([
+            'DIRECT',
+            'GLOBAL',
+            shareLinkSelectGroup,
+            shareLinkDirectGroup,
+          ]),
+        );
+
+        final config = buildShareLinkProfileConfig([
+          {'name': 'DIRECT', 'type': 'trojan', 'server': 'a.example.com'},
+          {'name': 'GLOBAL', 'type': 'trojan', 'server': 'b.example.com'},
+          {
+            'name': shareLinkSelectGroup,
+            'type': 'vless',
+            'server': 'c.example.com',
+          },
+          {
+            'name': shareLinkDirectGroup,
+            'type': 'vless',
+            'server': 'd.example.com',
+          },
+          {'name': '', 'type': 'ss', 'server': 'e.example.com'},
+          {'name': '-01', 'type': 'ss', 'server': 'e.example.com'},
+        ]);
+
+        final proxies = config['proxies']! as List<Map<String, dynamic>>;
+        final names = [for (final proxy in proxies) proxy['name'] as String];
+        expect(names, [
+          'DIRECT-01',
+          'GLOBAL-01',
+          '$shareLinkSelectGroup-01',
+          '$shareLinkDirectGroup-01',
+          'e.example.com',
+          'e.example.com-01',
+        ]);
+
+        final groups = config['proxy-groups']! as List<Map<String, Object?>>;
+        expect(groups.first['proxies'], [...names, 'DIRECT']);
+      },
+    );
+
+    test(
+      'preserves numeric short-id strings and imports cleanly as custom profile',
+      () async {
+        final config = buildShareLinkProfileConfig([
+          {
+            'name': 'Reality',
+            'type': 'vless',
+            'server': 'r.example.com',
+            'port': 443,
+            'uuid': '00000000-0000-4000-8000-000000000001',
+            'tls': true,
+            'reality-opts': {
+              'public-key': 'SbVKOEMjK0sIlbwg4akyBg5mL5KZwwB-ed4eEE7YnRc',
+              'short-id': '0123',
+            },
+          },
+        ]);
+
+        final encoded = await encodeYamlTask(config);
+        final parsed = loadYaml(encoded) as YamlMap;
+        final proxy = (parsed['proxies'] as YamlList).single as YamlMap;
+        expect((proxy['reality-opts'] as YamlMap)['short-id'], '0123');
+
+        final imported = readCustomProfileImport((
+          bytes: Uint8List.fromList(utf8.encode(encoded)),
+          app: (
+            profileLabels: const {},
+            profileSources: const {},
+            ruleProviderLabels: const {},
+            ruleProviderSources: const {},
+            proxies: const [],
+            groupNames: const {},
+          ),
+        ));
+        expect(imported.proxies, hasLength(1));
+        expect(imported.proxyGroups, hasLength(2));
+        expect(imported.rules, hasLength(784));
+        expect(imported.rules.last.ruleAction, RuleAction.MATCH);
+
+        final groups = [
+          for (final (index, group) in imported.proxyGroups.indexed)
+            group.copyWith(id: index + 1),
+        ];
+        final data = CustomProfileData(
+          proxyProviders: const {},
+          ruleProviders: const {},
+          proxyGroups: groups,
+          ruleTargets: {
+            ...RuleTarget.baseTargets,
+            ...groups.map((item) => item.name),
+          },
+          proxies: {
+            for (final item in imported.proxies) item['name'] as String,
+          },
+          dialers: const {},
+        );
+        for (final group in data.proxyGroups) {
+          expect(proxyGroupIssues(group, data), isEmpty);
+        }
+        for (final (index, rule) in imported.rules.indexed) {
+          expect(customRuleIssues(rule.copyWith(id: index + 1), data), isEmpty);
+        }
+      },
+    );
+  });
+}

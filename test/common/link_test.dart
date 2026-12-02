@@ -152,6 +152,12 @@ void main() {
           ]),
           'https://example.com/a.yaml',
         );
+        expect(
+          profileUrlFromQrCodes([
+            '$scheme://install-config?url=vless%3A%2F%2Fid%40hk.example.com%3A443%23HK',
+          ]),
+          'vless://id@hk.example.com:443#HK',
+        );
       }
     });
 

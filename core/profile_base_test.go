@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -410,5 +412,188 @@ func TestEncodeConfigMappingKeepsEveryKeyAfterAnOpenEndedScalar(t *testing.T) {
 	}
 	if !reflect.DeepEqual(decoded.Rules, rules) {
 		t.Errorf("decoded %d rules, want all %d in order", len(decoded.Rules), len(rules))
+	}
+}
+
+func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
+	home := t.TempDir()
+	previous := constant.Path.HomeDir()
+	constant.SetHomeDir(home)
+	t.Cleanup(func() { constant.SetHomeDir(previous) })
+
+	assetsDir, err := filepath.Abs(filepath.Join("..", "assets", "data"))
+	if err != nil {
+		t.Fatalf("resolve assets/data: %v", err)
+	}
+	entries, err := os.ReadDir(assetsDir)
+	if err != nil {
+		t.Fatalf("read assets/data: %v", err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		if err := os.Symlink(filepath.Join(assetsDir, entry.Name()), filepath.Join(home, entry.Name())); err != nil {
+			t.Fatalf("symlink %s: %v", entry.Name(), err)
+		}
+	}
+
+	dartSrc, err := os.ReadFile(filepath.Join("..", "lib", "common", "share_link_profile.dart"))
+	if err != nil {
+		t.Fatalf("read share_link_profile.dart: %v", err)
+	}
+	const marker = "const List<String> _shareLinkTop500WhitelistRules = ["
+	idx := strings.Index(string(dartSrc), marker)
+	if idx < 0 {
+		t.Fatalf("missing %s in share_link_profile.dart", marker)
+	}
+	rulePattern := regexp.MustCompile(`(?m)^\s*'([^']+)',\s*$`)
+	matches := rulePattern.FindAllStringSubmatch(string(dartSrc)[idx+len(marker):], -1)
+	if len(matches) != 784 {
+		t.Fatalf("parsed %d rules from share_link_profile.dart, want 784", len(matches))
+	}
+	rules := make([]string, 0, len(matches))
+	for _, m := range matches {
+		rules = append(rules, m[1])
+	}
+
+	doc := map[string]any{
+		"dns": map[string]any{
+			"enable":        true,
+			"ipv6":          true,
+			"enhanced-mode": "fake-ip",
+			"fake-ip-range": "198.18.0.1/16",
+			"default-nameserver": []string{
+				"223.5.5.5",
+				"119.29.29.29",
+			},
+			"proxy-server-nameserver": []string{
+				"https://doh.pub/dns-query",
+				"https://dns.alidns.com/dns-query",
+			},
+			"direct-nameserver": []string{
+				"https://doh.pub/dns-query",
+				"https://dns.alidns.com/dns-query",
+			},
+			"nameserver": []string{
+				"https://doh.pub/dns-query",
+				"https://dns.alidns.com/dns-query",
+			},
+		},
+		"proxies": []map[string]any{
+			{
+				"name":    "Node-Primary",
+				"type":    "vless",
+				"server":  "node.example.test",
+				"port":    443,
+				"uuid":    "00000000-0000-4000-8000-000000000001",
+				"network": "tcp",
+				"tls":     true,
+				"reality-opts": map[string]any{
+					"public-key": "SbVKOEMjK0sIlbwg4akyBg5mL5KZwwB-ed4eEE7YnRc",
+					"short-id":   "0123",
+				},
+			},
+			{
+				"name":   "🚀 节点选择-01",
+				"type":   "socks5",
+				"server": "127.0.0.1",
+				"port":   1080,
+			},
+		},
+		"proxy-groups": []map[string]any{
+			{
+				"name":    "🚀 节点选择",
+				"type":    "select",
+				"proxies": []string{"Node-Primary", "🚀 节点选择-01", "DIRECT"},
+			},
+			{
+				"name":    "🎯 全球直连",
+				"type":    "select",
+				"proxies": []string{"DIRECT", "🚀 节点选择"},
+			},
+		},
+		"rules": rules,
+	}
+	encoded, err := yaml.Marshal(doc)
+	if err != nil {
+		t.Fatalf("marshal profile: %v", err)
+	}
+	profilePath := filepath.Join(home, "profiles", "share.yaml")
+	if err := os.MkdirAll(filepath.Dir(profilePath), 0o755); err != nil {
+		t.Fatalf("mkdir profiles: %v", err)
+	}
+	if err := os.WriteFile(profilePath, encoded, 0o600); err != nil {
+		t.Fatalf("write profile: %v", err)
+	}
+
+	base, err := handleGetProfileBase(PathParams{Path: profilePath})
+	if err != nil {
+		t.Fatalf("handleGetProfileBase: %v", err)
+	}
+	overlay := overlayOf(t, base, []string{"DOMAIN,added-first.test,DIRECT"}, nil)
+	cfg, err := loadConfigWithBase(&SetupBase{Path: profilePath, Overlay: overlay}, runningConfigPath())
+	if err != nil {
+		t.Fatalf("loadConfigWithBase: %v", err)
+	}
+	if len(cfg.Rules) != 785 {
+		t.Fatalf("merged rules = %d, want 785", len(cfg.Rules))
+	}
+	if got := cfg.Proxies["🚀 节点选择"].Adapter().(interface{ Now() string }).Now(); got != "Node-Primary" {
+		t.Errorf("🚀 节点选择 default = %q, want Node-Primary", got)
+	}
+	if got := cfg.Proxies["🎯 全球直连"].Adapter().(interface{ Now() string }).Now(); got != "DIRECT" {
+		t.Errorf("🎯 全球直连 default = %q, want DIRECT", got)
+	}
+
+	matchTarget := func(host string, dstIP string) string {
+		md := &constant.Metadata{Host: host, DstPort: 443}
+		if dstIP != "" {
+			md.DstIP = netip.MustParseAddr(dstIP)
+		}
+		for _, rule := range cfg.Rules {
+			if matched, adapter := rule.Match(md, constant.RuleMatchHelper{}); matched {
+				return adapter
+			}
+		}
+		return "DIRECT"
+	}
+	routingCases := []struct {
+		host string
+		ip   string
+		want string
+	}{
+		{host: "added-first.test", want: "DIRECT"},
+		{host: "www.baidu.com", want: "🎯 全球直连"},
+		{host: "www.bilibili.com", want: "🎯 全球直连"},
+		{host: "www.12306.cn", want: "🎯 全球直连"},
+		{host: "www.apple.com", want: "🎯 全球直连"},
+		{host: "news-client-search.apple.com", want: "🚀 节点选择"},
+		{host: "www.google.com", want: "🚀 节点选择"},
+		{host: "github.com", want: "🚀 节点选择"},
+		{host: "chatgpt.com", want: "🚀 节点选择"},
+		{host: "claude.ai", want: "🚀 节点选择"},
+		{host: "unlisted-foreign.example", want: "🚀 节点选择"},
+		{ip: "192.168.1.1", want: "DIRECT"},
+	}
+	for _, tc := range routingCases {
+		if got := matchTarget(tc.host, tc.ip); got != tc.want {
+			t.Errorf("match(%q, %q) = %q, want %q", tc.host, tc.ip, got, tc.want)
+		}
+	}
+
+	pd, err := provider.ParseProxyProvider("share-sub", map[string]any{
+		"type": "file",
+		"path": profilePath,
+	}, nil)
+	if err != nil {
+		t.Fatalf("ParseProxyProvider: %v", err)
+	}
+	if err := pd.Initial(); err != nil {
+		t.Fatalf("provider.Initial: %v", err)
+	}
+	t.Cleanup(func() { _ = pd.(interface{ Close() error }).Close() })
+	if got := len(pd.Proxies()); got != 2 {
+		t.Errorf("provider proxies = %d, want 2", got)
 	}
 }

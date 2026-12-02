@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:fl_clash/common/exception.dart';
+import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/interface.dart';
@@ -10,6 +10,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 
 class MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {}
 
@@ -162,8 +163,62 @@ void main() {
           isNull,
         );
         verifyNever(() => mock.decryptConfig(any(), any()));
+        verifyNever(() => mock.convertProxies(any()));
         expect(File(path).readAsStringSync(), 'proxies: []');
       });
+
+      test(
+        'rewrites converted share-link subscriptions with split-tunneling template',
+        () async {
+          File(path).writeAsStringSync('dmxlc3M6Ly9pZEBleGFtcGxlLmNvbTo0NDM=');
+          var calls = 0;
+          when(() => mock.validateConfig(path)).thenAnswer(
+            (_) async => calls++ == 0 ? 'yaml: unmarshal error' : null,
+          );
+          when(() => mock.convertProxies(path)).thenAnswer(
+            (_) async => [
+              {
+                'name': 'SubNode',
+                'type': 'vless',
+                'server': 'sub.example.com',
+                'port': 443,
+              },
+            ],
+          );
+
+          expect(await controller.validateProfile(path), isNull);
+
+          final saved = loadYaml(File(path).readAsStringSync()) as Map;
+          expect((saved['dns'] as Map)['enable'], isTrue);
+          expect((saved['proxies'] as List).single['name'], 'SubNode');
+          expect((saved['proxy-groups'] as List).first['proxies'], [
+            'SubNode',
+            'DIRECT',
+          ]);
+          expect((saved['rules'] as List).last, 'MATCH,$shareLinkSelectGroup');
+          verify(() => mock.validateConfig(path)).called(2);
+        },
+      );
+
+      test(
+        'keeps original validation error when convertProxies fails or is empty',
+        () async {
+          File(path).writeAsStringSync('not-a-config');
+          when(
+            () => mock.validateConfig(path),
+          ).thenAnswer((_) async => 'yaml: invalid');
+          when(
+            () => mock.convertProxies(path),
+          ).thenAnswer((_) async => const []);
+
+          expect(await controller.validateProfile(path), 'yaml: invalid');
+
+          when(
+            () => mock.convertProxies(path),
+          ).thenThrow(Exception('decode failed'));
+          expect(await controller.validateProfile(path), 'yaml: invalid');
+        },
+      );
     });
 
     test('updateConfig delegates to interface', () async {

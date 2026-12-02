@@ -242,3 +242,56 @@ func TestHandleCompileRuleSetReportsAFailedRequest(t *testing.T) {
 		t.Fatalf("details = %v, want the status code", methodErr.Details)
 	}
 }
+
+func TestNormalizeGitHubRawURL(t *testing.T) {
+	cases := []struct {
+		input string
+		want  string
+	}{
+		{
+			input: "https://github.com/owner/repo/blob/main/rules.list",
+			want:  "https://raw.githubusercontent.com/owner/repo/main/rules.list",
+		},
+		{
+			input: "https://www.github.com/owner/repo/raw/v1.0.0/sub/rules.yaml?raw=1&plain=1#L10",
+			want:  "https://raw.githubusercontent.com/owner/repo/v1.0.0/sub/rules.yaml",
+		},
+		{
+			input: "https://github.com/owner/repo/blob/refs/heads/main/a.yaml?token=xyz&plain=1",
+			want:  "https://raw.githubusercontent.com/owner/repo/refs/heads/main/a.yaml?token=xyz",
+		},
+		{
+			input: "https://gist.github.com/0123456789abcdef0123456789abcdef#file-a-yaml",
+			want:  "https://gist.github.com/0123456789abcdef0123456789abcdef/raw",
+		},
+		{
+			input: "https://gist.github.com/user/0123456789abcdef0123456789abcdef#file-a-yaml",
+			want:  "https://gist.githubusercontent.com/user/0123456789abcdef0123456789abcdef/raw",
+		},
+		{
+			input: "https://gist.github.com/user/0123456789abcdef0123456789abcdef/fedcba9876543210fedcba9876543210fedcba98",
+			want:  "https://gist.githubusercontent.com/user/0123456789abcdef0123456789abcdef/raw/fedcba9876543210fedcba9876543210fedcba98",
+		},
+		{
+			input: "https://github.com/owner/repo/releases/download/v0.9.9/xclash-top500-whitelist.yaml",
+			want:  "https://github.com/owner/repo/releases/download/v0.9.9/xclash-top500-whitelist.yaml",
+		},
+		{
+			input: "https://github.com/owner/repo/tree/main/rules",
+			want:  "https://github.com/owner/repo/tree/main/rules",
+		},
+		{
+			input: "https://gist.github.com/user/starred",
+			want:  "https://gist.github.com/user/starred",
+		},
+		{
+			input: "https://gist.github.com/user/0123456789abcdef0123456789abcdef/revisions",
+			want:  "https://gist.github.com/user/0123456789abcdef0123456789abcdef/revisions",
+		},
+	}
+	for _, tc := range cases {
+		if got := normalizeGitHubRawURL(tc.input); got != tc.want {
+			t.Errorf("normalizeGitHubRawURL(%q) = %q, want %q", tc.input, got, tc.want)
+		}
+	}
+}

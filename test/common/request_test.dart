@@ -558,6 +558,77 @@ void main() {
         );
       }
     });
+
+    test('rewrites GitHub file and Gist web URLs to raw endpoints', () {
+      const cases = [
+        (
+          'https://github.com/owner/repo/blob/main/clash.yaml',
+          'https://raw.githubusercontent.com/owner/repo/main/clash.yaml',
+        ),
+        (
+          'https://www.github.com/owner/repo/raw/v1.0.0/sub/rules.yaml?raw=1&plain=1#L12',
+          'https://raw.githubusercontent.com/owner/repo/v1.0.0/sub/rules.yaml',
+        ),
+        (
+          'https://github.com/owner/repo/blob/refs/heads/feature/x/a.yaml?token=abc&plain=1',
+          'https://raw.githubusercontent.com/owner/repo/refs/heads/feature/x/a.yaml?token=abc',
+        ),
+        (
+          'https://gist.github.com/0123456789abcdef0123456789abcdef#file-a-yaml',
+          'https://gist.github.com/0123456789abcdef0123456789abcdef/raw',
+        ),
+        (
+          'https://gist.github.com/user/0123456789abcdef0123456789abcdef#file-a-yaml',
+          'https://gist.githubusercontent.com/user/0123456789abcdef0123456789abcdef/raw',
+        ),
+        (
+          'https://gist.github.com/user/0123456789abcdef0123456789abcdef/fedcba9876543210fedcba9876543210fedcba98',
+          'https://gist.githubusercontent.com/user/0123456789abcdef0123456789abcdef/raw/fedcba9876543210fedcba9876543210fedcba98',
+        ),
+        (
+          'https://gist.github.com/user/0123456789abcdef0123456789abcdef/raw/a.yaml',
+          'https://gist.githubusercontent.com/user/0123456789abcdef0123456789abcdef/raw/a.yaml',
+        ),
+      ];
+      for (final (input, expected) in cases) {
+        expect(downloadTarget(input).uri.toString(), expected, reason: input);
+      }
+    });
+
+    test(
+      'preserves GitHub releases, archives, navigation pages, and auth headers',
+      () {
+        const untouched = [
+          'https://github.com/owner/repo',
+          'https://github.com/owner/repo/tree/main/configs',
+          'https://github.com/owner/repo/releases/download/v0.9.9/xclash-top500-whitelist.yaml',
+          'https://github.com/owner/repo/releases/latest/download/xclash-top500-whitelist.yaml',
+          'https://github.com/owner/repo/archive/refs/heads/main.zip',
+          'https://github.com/owner/repo/wiki/Home',
+          'https://gist.github.com/user/starred',
+          'https://gist.github.com/user/0123456789abcdef0123456789abcdef/revisions',
+          'https://raw.githubusercontent.com/owner/repo/main/clash.yaml',
+          'https://example.com/%FF/sub.yaml?token=%B1%BE',
+          'https://github.com/owner/repo/blob/main/%FF.yaml',
+          'https://github.com/owner/repo/blob/main/a.yaml?x=%FF',
+        ];
+        for (final url in untouched) {
+          expect(downloadTarget(url).uri.toString(), url, reason: url);
+        }
+
+        final authed = downloadTarget(
+          'https://user:token123@github.com/owner/repo/blob/main/private.yaml',
+        );
+        expect(
+          authed.uri.toString(),
+          'https://raw.githubusercontent.com/owner/repo/main/private.yaml',
+        );
+        expect(
+          authed.headers[HttpHeaders.authorizationHeader],
+          'Basic ${base64.encode(utf8.encode('user:token123'))}',
+        );
+      },
+    );
   });
 
   group('decompressUnlabeled', () {

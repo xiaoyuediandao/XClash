@@ -321,10 +321,109 @@ Uint8List decompressUnlabeled(Uint8List bytes) {
   }
 }
 
+final _hexIdPattern = RegExp(r'^[0-9a-fA-F]{20,}$');
+
+@visibleForTesting
+Uri normalizeGitHubRawUri(Uri uri) {
+  final scheme = uri.scheme.toLowerCase();
+  if (scheme != 'http' && scheme != 'https') {
+    return uri;
+  }
+  final host = uri.host.toLowerCase();
+  if (host != 'github.com' &&
+      host != 'www.github.com' &&
+      host != 'gist.github.com') {
+    return uri;
+  }
+  if (uri.path.endsWith('/')) {
+    return uri;
+  }
+  try {
+    final segments = uri.pathSegments;
+    if (segments.isEmpty || segments.any((segment) => segment.isEmpty)) {
+      return uri;
+    }
+    if (host == 'github.com' || host == 'www.github.com') {
+      if (segments.length >= 5 &&
+          (segments[2] == 'blob' || segments[2] == 'raw')) {
+        return _withRawTarget(
+          uri,
+          host: 'raw.githubusercontent.com',
+          pathSegments: [segments[0], segments[1], ...segments.sublist(3)],
+        );
+      }
+      return uri;
+    }
+    if (segments.length == 1 && _hexIdPattern.hasMatch(segments[0])) {
+      return _withRawTarget(
+        uri,
+        host: 'gist.github.com',
+        pathSegments: [segments[0], 'raw'],
+      );
+    }
+    if (segments.length == 2 &&
+        segments[1] == 'raw' &&
+        _hexIdPattern.hasMatch(segments[0])) {
+      return _withRawTarget(
+        uri,
+        host: 'gist.github.com',
+        pathSegments: segments,
+      );
+    }
+    if (segments.length >= 2 && _hexIdPattern.hasMatch(segments[1])) {
+      if (segments.length == 2) {
+        return _withRawTarget(
+          uri,
+          host: 'gist.githubusercontent.com',
+          pathSegments: [segments[0], segments[1], 'raw'],
+        );
+      }
+      if (segments[2] == 'raw') {
+        return _withRawTarget(
+          uri,
+          host: 'gist.githubusercontent.com',
+          pathSegments: segments,
+        );
+      }
+      if (segments.length == 3 && _hexIdPattern.hasMatch(segments[2])) {
+        return _withRawTarget(
+          uri,
+          host: 'gist.githubusercontent.com',
+          pathSegments: [segments[0], segments[1], 'raw', segments[2]],
+        );
+      }
+    }
+  } on FormatException {
+    return uri;
+  } on ArgumentError {
+    return uri;
+  }
+  return uri;
+}
+
+Uri _withRawTarget(
+  Uri uri, {
+  required String host,
+  required List<String> pathSegments,
+}) {
+  final query = {
+    for (final MapEntry(:key, :value) in uri.queryParametersAll.entries)
+      if (key != 'raw' && key != 'plain') key: value,
+  };
+  return Uri(
+    scheme: uri.scheme,
+    userInfo: uri.userInfo,
+    host: host,
+    port: uri.hasPort ? uri.port : null,
+    pathSegments: pathSegments,
+    queryParameters: query.isEmpty ? null : query,
+  );
+}
+
 /// dart:io turns [Uri.userInfo] into Basic credentials still percent-encoded.
 @visibleForTesting
 ({Uri uri, Map<String, Object> headers}) downloadTarget(String url) {
-  final uri = url.webUri ?? Uri.parse(url);
+  final uri = normalizeGitHubRawUri(url.webUri ?? Uri.parse(url));
   if (uri.userInfo.isEmpty) {
     return (uri: uri, headers: const {});
   }

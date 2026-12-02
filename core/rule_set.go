@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -75,8 +77,9 @@ func handleCompileRuleSet(params CompileRuleSetParams) (*RuleSetInfo, error) {
 	return info, nil
 }
 
-func downloadRuleSet(url string, path string) ([]byte, error) {
-	buf, _, err := resource.NewHTTPVehicle(url, path, "", nil, resource.DefaultHttpTimeout, 0).
+func downloadRuleSet(rawURL string, path string) ([]byte, error) {
+	targetURL := normalizeGitHubRawURL(rawURL)
+	buf, _, err := resource.NewHTTPVehicle(targetURL, path, "", nil, resource.DefaultHttpTimeout, 0).
 		Read(context.Background(), utils.HashType{})
 	if err != nil {
 		if methodErr := requestMethodError(err, map[string]any{}); methodErr != nil {
@@ -85,6 +88,86 @@ func downloadRuleSet(url string, path string) ([]byte, error) {
 		return nil, err
 	}
 	return buf, nil
+}
+
+func isHexID(value string) bool {
+	if len(value) < 20 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+func rewriteRawTarget(u *url.URL, host string, segments []string) string {
+	out := *u
+	if port := u.Port(); port != "" {
+		out.Host = net.JoinHostPort(host, port)
+	} else {
+		out.Host = host
+	}
+	out.Path = "/" + strings.Join(segments, "/")
+	out.RawPath = ""
+	out.Fragment = ""
+	out.RawFragment = ""
+	if u.RawQuery != "" {
+		query := u.Query()
+		query.Del("raw")
+		query.Del("plain")
+		out.RawQuery = query.Encode()
+	}
+	return out.String()
+}
+
+func normalizeGitHubRawURL(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return rawURL
+	}
+	if strings.HasSuffix(u.Path, "/") || u.Path == "" {
+		return rawURL
+	}
+	segments := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
+	if len(segments) == 0 || slices.Contains(segments, "") {
+		return rawURL
+	}
+	host := strings.ToLower(u.Hostname())
+	switch host {
+	case "github.com", "www.github.com":
+		if len(segments) >= 5 && (segments[2] == "blob" || segments[2] == "raw") {
+			next := make([]string, 0, len(segments)-1)
+			next = append(next, segments[0], segments[1])
+			next = append(next, segments[3:]...)
+			return rewriteRawTarget(u, "raw.githubusercontent.com", next)
+		}
+	case "gist.github.com":
+		if len(segments) == 1 && isHexID(segments[0]) {
+			return rewriteRawTarget(u, "gist.github.com", []string{segments[0], "raw"})
+		}
+		if len(segments) == 2 && segments[1] == "raw" && isHexID(segments[0]) {
+			return rewriteRawTarget(u, "gist.github.com", segments)
+		}
+		if len(segments) >= 2 && isHexID(segments[1]) {
+			if len(segments) == 2 {
+				return rewriteRawTarget(u, "gist.githubusercontent.com", []string{segments[0], segments[1], "raw"})
+			}
+			if segments[2] == "raw" {
+				return rewriteRawTarget(u, "gist.githubusercontent.com", segments)
+			}
+			if len(segments) == 3 && isHexID(segments[2]) {
+				return rewriteRawTarget(u, "gist.githubusercontent.com", []string{segments[0], segments[1], "raw", segments[2]})
+			}
+		}
+	}
+	return rawURL
 }
 
 func writeRuleSetFile(path string, buf []byte) error {

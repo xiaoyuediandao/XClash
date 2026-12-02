@@ -24,7 +24,7 @@ String? profileUrlFromQrCodes(Iterable<String?> values) {
       continue;
     }
     final url = _installConfigUrl(uri);
-    if (url != null && url.isUrl) {
+    if (url != null && (url.isUrl || url.isShareLink)) {
       return url;
     }
   }

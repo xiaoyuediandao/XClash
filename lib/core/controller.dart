@@ -111,7 +111,9 @@ extension type CoreController._(CoreHandlerInterface _interface)
     if (proxies.isEmpty) {
       return issue;
     }
-    await file.safeWriteAsString(await encodeYamlTask({'proxies': proxies}));
+    await file.safeWriteAsString(
+      await encodeYamlTask(buildShareLinkProfileConfig(proxies)),
+    );
     return _interface.validateConfig(path);
   }
 
