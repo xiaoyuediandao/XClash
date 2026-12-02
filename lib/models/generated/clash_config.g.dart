@@ -112,6 +112,10 @@ _CustomProxy _$CustomProxyFromJson(Map<String, dynamic> json) => _CustomProxy(
           ?.map((e) => $enumDecode(_$ProxyFieldEnumMap, e))
           .toSet() ??
       const {},
+  enabled: json['enabled'] as bool? ?? true,
+  source: json['source'] as String?,
+  failCount: (json['failCount'] as num?)?.toInt() ?? 0,
+  lastDelay: (json['lastDelay'] as num?)?.toInt(),
 );
 
 Map<String, dynamic> _$CustomProxyToJson(_CustomProxy instance) =>
@@ -122,6 +126,10 @@ Map<String, dynamic> _$CustomProxyToJson(_CustomProxy instance) =>
       'emptyOptions': instance.emptyOptions
           .map((e) => _$ProxyFieldEnumMap[e]!)
           .toList(),
+      'enabled': instance.enabled,
+      'source': instance.source,
+      'failCount': instance.failCount,
+      'lastDelay': instance.lastDelay,
     };
 
 const _$ProxyFieldEnumMap = {

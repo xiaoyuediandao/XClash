@@ -1324,10 +1324,12 @@ const _proxyGroup = YamlSchema.map({
   'include-all-providers': _bool,
 }, variants: _proxyGroupVariants);
 
-const _customProxyGroup = YamlSchema.map(
-  _proxyGroupFields,
-  variants: _proxyGroupVariants,
-);
+const _customProxyGroup = YamlSchema.map({
+  ..._proxyGroupFields,
+  'include-all': _bool,
+  'include-all-proxies': _bool,
+  'include-all-providers': _bool,
+}, variants: _proxyGroupVariants);
 
 const _providerType = YamlSchema.scalar(['http', 'file', 'inline']);
 

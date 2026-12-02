@@ -158,7 +158,21 @@ const shareLinkSchemes = {
   'socks5',
   'socks5h',
   'anytls',
+  'mieru',
   'mierus',
+  'wg',
+  'wireguard',
+  'snell',
+  'ssh',
+  'sudoku',
+  'relay',
+  'gost',
+  'gost-relay',
+  'trusttunnel',
+  'tt',
+  'masque',
+  'shadowquic',
+  'sq',
 };
 
 const stringListEquality = ListEquality<String>();

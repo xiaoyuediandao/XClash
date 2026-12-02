@@ -4285,4 +4285,140 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get httpConditionTip =>
       'Условия по одному полю объединяются через «или», по разным полям — через «и».';
+
+  @override
+  String get nodePool => 'Пул узлов';
+
+  @override
+  String get nodePoolDesc =>
+      'Пополняйте мультипротокольный пул, ускоряйте быстрые узлы и очищайте недоступные';
+
+  @override
+  String get nodePoolMasterProfileLabel => 'Единый пул узлов';
+
+  @override
+  String get addToNodePool => 'Добавить в пул узлов';
+
+  @override
+  String get addToNodePoolDesc =>
+      'Добавить ссылки прокси, подписки, конфиги WireGuard или Clash YAML в единый пул';
+
+  @override
+  String get nodePoolInputHint =>
+      'Вставьте ссылки (vless://, hy2://, wg://, tuic://, anytls://, ss://...), URL подписок, Base64, WireGuard .conf или Clash YAML';
+
+  @override
+  String get nodePoolImportFile => 'Импорт файла (.conf / .yaml / .txt)';
+
+  @override
+  String get nodePoolPasteClipboard => 'Вставить из буфера';
+
+  @override
+  String nodePoolMergeSummary(Object added, Object updated, Object skipped) {
+    return 'Добавлено $added, обновлено $updated, пропущено дубликатов: $skipped';
+  }
+
+  @override
+  String nodePoolSyncSummary(Object added, Object updated, Object removed) {
+    return 'Подписка синхронизирована: +$added, ~$updated, -$removed';
+  }
+
+  @override
+  String nodePoolSummaryCounts(
+    Object enabled,
+    Object fast,
+    Object quarantined,
+  ) {
+    return '$enabled активных · $fast быстрых · $quarantined в карантине';
+  }
+
+  @override
+  String get nodePoolFilterAll => 'Все';
+
+  @override
+  String get nodePoolFilterActive => 'Активные';
+
+  @override
+  String get nodePoolFilterFast => 'Быстрый пул';
+
+  @override
+  String get nodePoolFilterQuarantined => 'Карантин';
+
+  @override
+  String get nodePoolFastBadge => 'БЫСТРЫЙ';
+
+  @override
+  String get nodePoolQuarantinedBadge => 'В карантине';
+
+  @override
+  String get nodePoolManualSource => 'Вручную';
+
+  @override
+  String get nodePoolTestAll => 'Проверить пул';
+
+  @override
+  String get nodePoolTesting => 'Проверка…';
+
+  @override
+  String nodePoolTestDone(Object alive, Object failed, Object quarantined) {
+    return 'Доступно $alive, ошибок $failed, в карантин $quarantined';
+  }
+
+  @override
+  String get nodePoolCleanDead => 'Очистить мёртвые узлы';
+
+  @override
+  String nodePoolCleanDeadAsk(Object count) {
+    return 'Удалить $count недоступных или изолированных узлов из пула?';
+  }
+
+  @override
+  String get nodePoolDisableDead => 'Изолировать сбойные';
+
+  @override
+  String get nodePoolNoDeadNodes =>
+      'Нет недоступных или изолированных узлов для очистки';
+
+  @override
+  String get nodePoolSubscriptions => 'Подписки';
+
+  @override
+  String get nodePoolSyncAllSubscriptions => 'Синхр. все';
+
+  @override
+  String nodePoolRemoveSubscriptionAsk(Object source, Object count) {
+    return 'Удалить подписку $source и связанные с ней узлы ($count) из пула?';
+  }
+
+  @override
+  String get nodePoolActivateProfile => 'Использовать пул узлов';
+
+  @override
+  String get nodePoolActiveTag => 'Активен';
+
+  @override
+  String get nodePoolEmptyTitle => 'Пул узлов пуст';
+
+  @override
+  String get nodePoolEmptyTip =>
+      'Нажмите «Добавить в пул узлов», чтобы добавить VLESS, VMess, Hysteria2, TUIC, AnyTLS, WireGuard, Shadowsocks, Trojan, Snell, SSH, Mieru, Masque или подписки.';
+
+  @override
+  String get nodePoolEditYaml => 'Правка YAML';
+
+  @override
+  String get nodePoolNewYamlNode => 'Узел из YAML';
+
+  @override
+  String get nodePoolYamlInvalid =>
+      'Введите корректный YAML одного прокси с полями name, type, server и port';
+
+  @override
+  String get nodePoolStrategiesTip =>
+      'Стратегии: Умный выбор · Баланс · Полосное ускорение · Отказоустойчивость';
+
+  @override
+  String nodePoolConsecutiveFailures(Object count) {
+    return 'Сбоев подряд: $count';
+  }
 }

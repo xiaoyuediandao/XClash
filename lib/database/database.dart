@@ -71,7 +71,7 @@ class Database extends _$Database {
   static Future<String> _appDatabasePath() => appPath.databasePath;
 
   @override
-  int get schemaVersion => 26;
+  int get schemaVersion => 27;
 
   static QueryExecutor _openFile(File file) {
     return NativeDatabase.createInBackground(
@@ -246,6 +246,12 @@ class Database extends _$Database {
           await _addColumnIfMissing(m, mitmModules, mitmModules.accepted);
           await _recordMitmConsent();
         }
+        if (from < 27) {
+          await _addColumnIfMissing(m, customProxies, customProxies.enabled);
+          await _addColumnIfMissing(m, customProxies, customProxies.source);
+          await _addColumnIfMissing(m, customProxies, customProxies.failCount);
+          await _addColumnIfMissing(m, customProxies, customProxies.lastDelay);
+        }
       }),
       beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
     );
@@ -374,6 +380,14 @@ class Database extends _$Database {
         newColumns: [
           if (!columns.contains(customProxies.emptyOptions.name))
             customProxies.emptyOptions,
+          if (!columns.contains(customProxies.enabled.name))
+            customProxies.enabled,
+          if (!columns.contains(customProxies.source.name))
+            customProxies.source,
+          if (!columns.contains(customProxies.failCount.name))
+            customProxies.failCount,
+          if (!columns.contains(customProxies.lastDelay.name))
+            customProxies.lastDelay,
         ],
       ),
     );

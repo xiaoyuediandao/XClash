@@ -118,6 +118,19 @@ class AppPath {
     return join(directory.path, profilesDirectoryName);
   }
 
+  Future<String> get nodePoolDirPath async {
+    final directory = await _dataDir.value;
+    return join(directory.path, 'node_pool');
+  }
+
+  Future<String> get nodePoolAllPath async {
+    return join(await nodePoolDirPath, 'pool_all.yaml');
+  }
+
+  Future<String> get nodePoolFastPath async {
+    return join(await nodePoolDirPath, 'pool_fast.yaml');
+  }
+
   Future<String> getProfilePath(String fileName) async {
     return join(await profilesPath, '$fileName.yaml');
   }

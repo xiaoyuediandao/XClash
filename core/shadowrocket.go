@@ -17,7 +17,15 @@ import (
 
 func decodeShareLinkLine(line string) []map[string]any {
 	trimmed := strings.TrimSpace(strings.TrimRight(line, "\r"))
-	if trimmed == "" || !strings.Contains(trimmed, "://") {
+	if trimmed == "" {
+		return []map[string]any{}
+	}
+	if !strings.Contains(trimmed, "://") {
+		if hasWireGuardSectionHeaders(trimmed) {
+			if proxies, err := parseWireGuardConf(trimmed, ""); err == nil && len(proxies) > 0 {
+				return proxies
+			}
+		}
 		return []map[string]any{}
 	}
 	proxies, err := convertSingleShareLink(trimmed)
@@ -29,6 +37,11 @@ func decodeShareLinkLine(line string) []map[string]any {
 
 func convertShareLinkSubscription(buf []byte) ([]map[string]any, error) {
 	data := decodeSubscriptionPayload(buf)
+	if hasWireGuardSectionHeaders(string(data)) {
+		if wgProxies, err := parseWireGuardConf(string(data), ""); err == nil && len(wgProxies) > 0 {
+			return wgProxies, nil
+		}
+	}
 	rawLines := bytes.Split(data, []byte("\n"))
 	proxies := make([]map[string]any, 0, len(rawLines))
 	names := make(map[string]int, len(rawLines))
@@ -56,7 +69,7 @@ func convertShareLinkSubscription(buf []byte) ([]map[string]any, error) {
 }
 
 func decodeSubscriptionPayload(buf []byte) []byte {
-	if bytes.Contains(buf, []byte("://")) {
+	if bytes.Contains(buf, []byte("://")) || hasWireGuardSectionHeaders(string(buf)) {
 		return buf
 	}
 	compact := make([]byte, 0, len(buf))
@@ -67,7 +80,8 @@ func decodeSubscriptionPayload(buf []byte) []byte {
 			compact = append(compact, b)
 		}
 	}
-	if decoded, ok := decodeBase64Bytes(string(compact)); ok && bytes.Contains(decoded, []byte("://")) {
+	if decoded, ok := decodeBase64Bytes(string(compact)); ok &&
+		(bytes.Contains(decoded, []byte("://")) || hasWireGuardSectionHeaders(string(decoded))) {
 		return decoded
 	}
 	return convert.DecodeBase64(buf)
@@ -310,6 +324,24 @@ func convertSingleShareLink(line string) ([]map[string]any, error) {
 		return convertAnyTLSURI(line, uri)
 	case "socks", "socks5", "socks5h", "http", "https":
 		return convertSocksOrHTTPURI(line, uri)
+	case "wg", "wireguard":
+		return convertWireGuardURI(uri)
+	case "snell":
+		return convertSnellURI(uri)
+	case "ssh":
+		return convertSSHURI(uri)
+	case "mieru", "mierus":
+		return convertMieruURI(line, uri)
+	case "sudoku":
+		return convertSudokuURI(uri)
+	case "relay", "gost", "gost-relay":
+		return convertGostRelayURI(uri)
+	case "trusttunnel", "tt":
+		return convertTrustTunnelURI(uri)
+	case "masque":
+		return convertMasqueURI(uri)
+	case "shadowquic", "sq":
+		return convertShadowQuicURI(uri)
 	default:
 		return convert.ConvertsV2Ray([]byte(line))
 	}
@@ -581,6 +613,7 @@ func convertShadowsocksURI(line string, uri rawShareURI) ([]map[string]any, erro
 	if fp := normalizeClientFingerprint(firstNonEmpty(query.Get("fp"), query.Get("fingerprint"))); fp != "" {
 		proxy["client-fingerprint"] = fp
 	}
+	applyShadowTLSIfPresent(proxy, query)
 	if proxy["plugin"] == "v2ray-plugin" {
 		if opts, ok := proxy["plugin-opts"].(map[string]any); ok {
 			if rawPath, _ := opts["path"].(string); rawPath != "" {
@@ -854,11 +887,20 @@ func convertTuicURI(line string, uri rawShareURI) ([]map[string]any, error) {
 	}
 
 	proxy := proxies[0]
+	if tok := query.Get("token"); tok != "" && proxy["uuid"] == nil {
+		proxy["token"] = tok
+	}
 	if val, hasInsecure := hasAnyParam(query, "allow_insecure", "allowInsecure", "insecure"); hasInsecure && val != "" {
 		proxy["skip-cert-verify"] = isTruthyParam(val)
 	}
 	if val, hasFastOpen := hasAnyParam(query, "fast-open", "fastopen", "tfo"); hasFastOpen && isTruthyParam(val) {
 		proxy["fast-open"] = true
+	}
+	if val, hasReduce := hasAnyParam(query, "reduce-rtt", "reduce_rtt"); hasReduce && isTruthyParam(val) {
+		proxy["reduce-rtt"] = true
+	}
+	if val, hasUOS := hasAnyParam(query, "udp-over-stream", "udp_over_stream"); hasUOS && isTruthyParam(val) {
+		proxy["udp-over-stream"] = true
 	}
 	if pin := firstNonEmpty(query.Get("pcs"), query.Get("hpkp"), query.Get("pinSHA256")); pin != "" {
 		proxy["fingerprint"] = pin
@@ -959,9 +1001,916 @@ func convertSocksOrHTTPURI(line string, uri rawShareURI) ([]map[string]any, erro
 	if isTruthyParam(query.Get("tls")) || isTruthyParam(query.Get("over-tls")) {
 		proxy["tls"] = true
 	}
+	if sni := firstNonEmpty(query.Get("sni"), query.Get("peer")); sni != "" {
+		proxy["sni"] = sni
+	}
+	if pin := firstNonEmpty(query.Get("pcs"), query.Get("hpkp"), query.Get("pinSHA256")); pin != "" {
+		proxy["fingerprint"] = pin
+	}
 	if val, hasInsecure := hasAnyParam(query, "allowInsecure", "insecure", "allow_insecure"); hasInsecure && val != "" {
 		proxy["skip-cert-verify"] = isTruthyParam(val)
 	}
 	applyCommonPostPatches(proxy, query)
 	return proxies, nil
+}
+
+func applyShadowTLSIfPresent(proxy map[string]any, query url.Values) {
+	if rawSTLS := query.Get("shadow-tls"); rawSTLS != "" {
+		payload := rawSTLS
+		if decoded, ok := decodeBase64String(rawSTLS); ok {
+			payload = decoded
+		}
+		var parsed map[string]any
+		if json.Unmarshal([]byte(payload), &parsed) == nil {
+			opts := make(map[string]any)
+			if host := fmt.Sprint(parsed["host"]); host != "" && host != "<nil>" {
+				opts["host"] = host
+			}
+			if pw := fmt.Sprint(parsed["password"]); pw != "" && pw != "<nil>" {
+				opts["password"] = pw
+			}
+			if verStr := fmt.Sprint(parsed["version"]); verStr != "" && verStr != "<nil>" {
+				if v, err := strconv.Atoi(verStr); err == nil && v > 0 {
+					opts["version"] = v
+				}
+			}
+			if len(opts) > 0 {
+				proxy["plugin"] = "shadow-tls"
+				proxy["plugin-opts"] = opts
+				return
+			}
+		}
+	}
+	pluginRaw := query.Get("plugin")
+	if !strings.Contains(strings.ToLower(pluginRaw), "shadow-tls") {
+		return
+	}
+	kv := parsePluginKeyValues(pluginRaw)
+	host := firstNonEmpty(kv["host"], kv["sni"], query.Get("sni"), query.Get("peer"))
+	if host == "" {
+		return
+	}
+	opts := map[string]any{"host": host}
+	if pw := kv["password"]; pw != "" {
+		opts["password"] = pw
+	}
+	if v, err := strconv.Atoi(firstNonEmpty(kv["version"], "3")); err == nil && v > 0 {
+		opts["version"] = v
+	}
+	if alpn := firstNonEmpty(kv["alpn"], query.Get("alpn")); alpn != "" {
+		opts["alpn"] = strings.Split(alpn, ",")
+	}
+	if val, hasInsecure := hasAnyParam(query, "allowInsecure", "insecure", "allow_insecure"); hasInsecure && val != "" {
+		opts["skip-cert-verify"] = isTruthyParam(val)
+	}
+	proxy["plugin"] = "shadow-tls"
+	proxy["plugin-opts"] = opts
+}
+
+func parseAuthorityEndpoint(rawAuth string, defaultPort int) (user, pass string, hasPass bool, host string, portNum int, ok bool) {
+	auth := decodeAuthorityIfEncoded(rawAuth, false)
+	auth = strings.TrimSuffix(auth, "/")
+	hostPart := auth
+	userPart := ""
+	if atIdx := strings.LastIndex(auth, "@"); atIdx >= 0 {
+		userPart = auth[:atIdx]
+		hostPart = auth[atIdx+1:]
+	}
+	if userPart != "" {
+		if u, p, colon := strings.Cut(userPart, ":"); colon {
+			user = unescapePart(u)
+			pass = unescapePart(p)
+			hasPass = true
+		} else if decoded, decOK := decodeBase64String(unescapePart(userPart)); decOK && strings.Contains(decoded, ":") {
+			du, dp, _ := strings.Cut(decoded, ":")
+			user = du
+			pass = dp
+			hasPass = true
+		} else {
+			user = unescapePart(userPart)
+		}
+	}
+	if h, p, valid := splitValidHostPort(hostPart); valid {
+		pNum, _ := strconv.Atoi(p)
+		return user, pass, hasPass, h, pNum, true
+	}
+	if defaultPort > 0 {
+		trimmedHost := strings.Trim(hostPart, "[]")
+		if trimmedHost != "" && !strings.Contains(trimmedHost, "/") {
+			return user, pass, hasPass, trimmedHost, defaultPort, true
+		}
+	}
+	return "", "", false, "", 0, false
+}
+
+func normalizeStdBase64Key(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if decoded, ok := decodeBase64Bytes(trimmed); ok && len(decoded) > 0 {
+		return base64.StdEncoding.EncodeToString(decoded)
+	}
+	return trimmed
+}
+
+func splitCommaList(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, item := range parts {
+		trimmed := strings.TrimSpace(item)
+		if trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func splitLocalAddresses(raw string) (ipv4, ipv6 string) {
+	for _, item := range splitCommaList(raw) {
+		if strings.Contains(item, ":") {
+			if ipv6 == "" {
+				ipv6 = item
+			}
+		} else if ipv4 == "" {
+			ipv4 = item
+		}
+	}
+	return ipv4, ipv6
+}
+
+func parseWireGuardReserved(raw string) []int {
+	trimmed := strings.TrimSpace(strings.Trim(raw, "[]"))
+	if trimmed == "" {
+		return nil
+	}
+	parts := strings.Split(trimmed, ",")
+	if len(parts) == 3 {
+		nums := make([]int, 0, 3)
+		for _, p := range parts {
+			n, err := strconv.Atoi(strings.TrimSpace(p))
+			if err != nil || n < 0 || n > 255 {
+				nums = nil
+				break
+			}
+			nums = append(nums, n)
+		}
+		if len(nums) == 3 {
+			return nums
+		}
+	}
+	if decoded, ok := decodeBase64Bytes(trimmed); ok && len(decoded) == 3 {
+		return []int{int(decoded[0]), int(decoded[1]), int(decoded[2])}
+	}
+	return nil
+}
+
+func extractAmneziaWGOptions(lookup func(string) string) map[string]any {
+	amnezia := make(map[string]any)
+	intKeys := []string{"version", "jc", "jmin", "jmax", "s1", "s2", "s3", "s4"}
+	for _, k := range intKeys {
+		if v := strings.TrimSpace(lookup(k)); v != "" {
+			if n, err := strconv.Atoi(v); err == nil {
+				amnezia[k] = n
+			}
+		}
+	}
+	strKeys := []string{"h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5", "j1", "j2", "j3"}
+	for _, k := range strKeys {
+		if v := strings.TrimSpace(lookup(k)); v != "" {
+			amnezia[k] = v
+		}
+	}
+	if len(amnezia) == 0 {
+		return nil
+	}
+	return amnezia
+}
+
+func finalizeNamedProxy(proxy map[string]any, uri rawShareURI, host string, portNum int) {
+	name := resolveFragment(uri)
+	if name == "" && host != "" && portNum > 0 {
+		name = net.JoinHostPort(host, strconv.Itoa(portNum))
+	}
+	proxy["name"] = name
+}
+
+func convertWireGuardURI(uri rawShareURI) ([]map[string]any, error) {
+	user, _, _, host, portNum, ok := parseAuthorityEndpoint(uri.auth, 51820)
+	if !ok {
+		return nil, fmt.Errorf("invalid wireguard endpoint")
+	}
+	query := uri.query
+	privKey := normalizeStdBase64Key(firstNonEmpty(
+		user,
+		query.Get("privatekey"),
+		query.Get("privateKey"),
+		query.Get("private-key"),
+		query.Get("secretKey"),
+		query.Get("secret-key"),
+	))
+	pubKey := normalizeStdBase64Key(firstNonEmpty(
+		query.Get("publickey"),
+		query.Get("publicKey"),
+		query.Get("public-key"),
+		query.Get("peer-public-key"),
+	))
+	if privKey == "" || pubKey == "" {
+		return nil, fmt.Errorf("wireguard requires private-key and public-key")
+	}
+
+	proxy := map[string]any{
+		"type":        "wireguard",
+		"server":      host,
+		"port":        portNum,
+		"private-key": privKey,
+		"public-key":  pubKey,
+		"udp":         true,
+	}
+	finalizeNamedProxy(proxy, uri, host, portNum)
+
+	v4, v6 := splitLocalAddresses(firstNonEmpty(query.Get("address"), query.Get("ip"), query.Get("local-address")))
+	if v6Explicit := strings.TrimSpace(query.Get("ipv6")); v6Explicit != "" {
+		v6 = v6Explicit
+	}
+	if v4 == "" && v6 == "" {
+		v4 = "10.0.0.2/32"
+	}
+	if v4 != "" {
+		proxy["ip"] = v4
+	}
+	if v6 != "" {
+		proxy["ipv6"] = v6
+	}
+	if psk := normalizeStdBase64Key(firstNonEmpty(
+		query.Get("presharedkey"),
+		query.Get("preSharedKey"),
+		query.Get("pre-shared-key"),
+		query.Get("psk"),
+	)); psk != "" {
+		proxy["pre-shared-key"] = psk
+	}
+	if mtuStr := query.Get("mtu"); mtuStr != "" {
+		if mtu, err := strconv.Atoi(mtuStr); err == nil && mtu > 0 {
+			proxy["mtu"] = mtu
+		}
+	}
+	if kaStr := firstNonEmpty(query.Get("keepalive"), query.Get("persistent-keepalive"), query.Get("persistentKeepalive")); kaStr != "" {
+		if ka, err := strconv.Atoi(kaStr); err == nil && ka > 0 {
+			proxy["persistent-keepalive"] = ka
+		}
+	}
+	if reserved := parseWireGuardReserved(query.Get("reserved")); len(reserved) == 3 {
+		proxy["reserved"] = reserved
+	}
+	if allowed := splitCommaList(firstNonEmpty(query.Get("allowed-ips"), query.Get("allowedips"))); len(allowed) > 0 {
+		proxy["allowed-ips"] = allowed
+	}
+	if dnsList := splitCommaList(query.Get("dns")); len(dnsList) > 0 {
+		proxy["dns"] = dnsList
+		proxy["remote-dns-resolve"] = true
+	}
+	if val, hasRemoteDNS := hasAnyParam(query, "remote-dns-resolve", "remoteDnsResolve"); hasRemoteDNS && val != "" {
+		proxy["remote-dns-resolve"] = isTruthyParam(val)
+	}
+	if amnezia := extractAmneziaWGOptions(func(k string) string {
+		return firstNonEmpty(query.Get(k), query.Get(strings.ToUpper(k)))
+	}); amnezia != nil {
+		proxy["amnezia-wg-option"] = amnezia
+	}
+	applyCommonPostPatches(proxy, query)
+	return []map[string]any{proxy}, nil
+}
+
+func hasWireGuardSectionHeaders(text string) bool {
+	lower := strings.ToLower(text)
+	return strings.Contains(lower, "[interface]") && strings.Contains(lower, "[peer]")
+}
+
+func parseWireGuardConf(confText, fallbackName string) ([]map[string]any, error) {
+	iface := make(map[string]string)
+	var peers []map[string]string
+	section := ""
+	commentName := fallbackName
+
+	for _, rawLine := range strings.Split(confText, "\n") {
+		line := strings.TrimSpace(strings.TrimRight(rawLine, "\r"))
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			if commentName == "" {
+				trimmedComment := strings.TrimSpace(strings.TrimLeft(line, "#;"))
+				if k, v, hasEq := strings.Cut(trimmedComment, "="); hasEq &&
+					(strings.EqualFold(strings.TrimSpace(k), "name") || strings.EqualFold(strings.TrimSpace(k), "profile")) {
+					commentName = strings.TrimSpace(v)
+				}
+			}
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			sec := strings.ToLower(strings.TrimSpace(line[1 : len(line)-1]))
+			section = sec
+			if sec == "peer" {
+				peers = append(peers, make(map[string]string))
+			}
+			continue
+		}
+		key, val, hasEq := strings.Cut(line, "=")
+		if !hasEq {
+			continue
+		}
+		k := strings.ToLower(strings.TrimSpace(key))
+		v := strings.TrimSpace(val)
+		switch section {
+		case "interface":
+			if prev := iface[k]; prev != "" && (k == "address" || k == "dns") {
+				iface[k] = prev + "," + v
+			} else {
+				iface[k] = v
+			}
+		case "peer":
+			if len(peers) > 0 {
+				cur := peers[len(peers)-1]
+				if prev := cur[k]; prev != "" && k == "allowedips" {
+					cur[k] = prev + "," + v
+				} else {
+					cur[k] = v
+				}
+			}
+		}
+	}
+
+	privKey := normalizeStdBase64Key(iface["privatekey"])
+	if privKey == "" || len(peers) == 0 {
+		return nil, fmt.Errorf("invalid wireguard config")
+	}
+
+	firstPeer := peers[0]
+	host, portStr, validEndpoint := splitValidHostPort(firstPeer["endpoint"])
+	pubKey := normalizeStdBase64Key(firstPeer["publickey"])
+	if !validEndpoint || pubKey == "" {
+		return nil, fmt.Errorf("invalid wireguard peer endpoint")
+	}
+	portNum, _ := strconv.Atoi(portStr)
+	name := commentName
+	if name == "" {
+		name = net.JoinHostPort(host, portStr)
+	}
+
+	proxy := map[string]any{
+		"name":        name,
+		"type":        "wireguard",
+		"server":      host,
+		"port":        portNum,
+		"private-key": privKey,
+		"public-key":  pubKey,
+		"udp":         true,
+	}
+	v4, v6 := splitLocalAddresses(iface["address"])
+	if v4 == "" && v6 == "" {
+		v4 = "10.0.0.2/32"
+	}
+	if v4 != "" {
+		proxy["ip"] = v4
+	}
+	if v6 != "" {
+		proxy["ipv6"] = v6
+	}
+	if psk := normalizeStdBase64Key(firstNonEmpty(firstPeer["presharedkey"], firstPeer["pre-shared-key"])); psk != "" {
+		proxy["pre-shared-key"] = psk
+	}
+	if mtu, err := strconv.Atoi(iface["mtu"]); err == nil && mtu > 0 {
+		proxy["mtu"] = mtu
+	}
+	if ka, err := strconv.Atoi(firstPeer["persistentkeepalive"]); err == nil && ka > 0 {
+		proxy["persistent-keepalive"] = ka
+	}
+	if reserved := parseWireGuardReserved(firstNonEmpty(firstPeer["reserved"], iface["reserved"])); len(reserved) == 3 {
+		proxy["reserved"] = reserved
+	}
+	if allowed := splitCommaList(firstPeer["allowedips"]); len(allowed) > 0 {
+		proxy["allowed-ips"] = allowed
+	}
+	if dnsList := splitCommaList(iface["dns"]); len(dnsList) > 0 {
+		proxy["dns"] = dnsList
+		proxy["remote-dns-resolve"] = true
+	}
+	if amnezia := extractAmneziaWGOptions(func(k string) string {
+		if k == "version" {
+			return iface["amnezia-version"]
+		}
+		return iface[k]
+	}); amnezia != nil {
+		proxy["amnezia-wg-option"] = amnezia
+	}
+
+	if len(peers) > 1 {
+		peerMaps := make([]map[string]any, 0, len(peers))
+		for _, peer := range peers {
+			ph, pp, ok := splitValidHostPort(peer["endpoint"])
+			pk := normalizeStdBase64Key(peer["publickey"])
+			if !ok || pk == "" {
+				continue
+			}
+			ppNum, _ := strconv.Atoi(pp)
+			pm := map[string]any{
+				"server":     ph,
+				"port":       ppNum,
+				"public-key": pk,
+			}
+			if psk := normalizeStdBase64Key(peer["presharedkey"]); psk != "" {
+				pm["pre-shared-key"] = psk
+			}
+			if allowed := splitCommaList(peer["allowedips"]); len(allowed) > 0 {
+				pm["allowed-ips"] = allowed
+			}
+			if res := parseWireGuardReserved(peer["reserved"]); len(res) == 3 {
+				pm["reserved"] = res
+			}
+			peerMaps = append(peerMaps, pm)
+		}
+		if len(peerMaps) > 1 {
+			proxy["peers"] = peerMaps
+		}
+	}
+
+	return []map[string]any{proxy}, nil
+}
+
+func convertSnellURI(uri rawShareURI) ([]map[string]any, error) {
+	user, pass, hasPass, host, portNum, ok := parseAuthorityEndpoint(uri.auth, 0)
+	if !ok {
+		return nil, fmt.Errorf("invalid snell endpoint")
+	}
+	query := uri.query
+	psk := user
+	if hasPass {
+		psk = pass
+	}
+	psk = firstNonEmpty(psk, query.Get("psk"), query.Get("password"))
+	if psk == "" {
+		return nil, fmt.Errorf("snell requires psk")
+	}
+
+	version := 4
+	if verStr := firstNonEmpty(query.Get("version"), query.Get("v")); verStr != "" {
+		if v, err := strconv.Atoi(verStr); err == nil && v >= 1 && v <= 6 {
+			version = v
+		}
+	}
+
+	proxy := map[string]any{
+		"type":    "snell",
+		"server":  host,
+		"port":    portNum,
+		"psk":     psk,
+		"version": version,
+		"udp":     version >= 3,
+	}
+	finalizeNamedProxy(proxy, uri, host, portNum)
+
+	if isTruthyParam(query.Get("reuse")) {
+		proxy["reuse"] = true
+	}
+	if mode := query.Get("mode"); mode != "" {
+		proxy["mode"] = mode
+	}
+	if fp := normalizeClientFingerprint(firstNonEmpty(query.Get("fp"), query.Get("fingerprint"))); fp != "" {
+		proxy["client-fingerprint"] = fp
+	}
+
+	obfsMode := strings.ToLower(firstNonEmpty(query.Get("obfs"), query.Get("obfs-mode")))
+	obfsHost := firstNonEmpty(query.Get("obfs-host"), query.Get("obfsParam"), query.Get("host"), query.Get("peer"), query.Get("sni"))
+	if obfsMode == "" && query.Get("plugin") != "" {
+		kv := parsePluginKeyValues(query.Get("plugin"))
+		obfsMode = strings.ToLower(firstNonEmpty(kv["obfs"], kv["mode"]))
+		if obfsHost == "" {
+			obfsHost = firstNonEmpty(kv["obfs-host"], kv["host"])
+		}
+	}
+	switch obfsMode {
+	case "tls", "simple_obfs_tls":
+		opts := map[string]any{"mode": "tls"}
+		if obfsHost != "" {
+			opts["host"] = obfsHost
+		}
+		proxy["obfs-opts"] = opts
+	case "http", "simple_obfs_http":
+		opts := map[string]any{"mode": "http"}
+		if obfsHost != "" {
+			opts["host"] = obfsHost
+		}
+		proxy["obfs-opts"] = opts
+	}
+
+	applyCommonPostPatches(proxy, query)
+	return []map[string]any{proxy}, nil
+}
+
+func convertSSHURI(uri rawShareURI) ([]map[string]any, error) {
+	user, pass, _, host, portNum, ok := parseAuthorityEndpoint(uri.auth, 22)
+	if !ok {
+		return nil, fmt.Errorf("invalid ssh endpoint")
+	}
+	query := uri.query
+	username := firstNonEmpty(user, query.Get("username"), query.Get("user"))
+	if username == "" {
+		return nil, fmt.Errorf("ssh requires username")
+	}
+	password := firstNonEmpty(pass, query.Get("password"))
+
+	proxy := map[string]any{
+		"type":     "ssh",
+		"server":   host,
+		"port":     portNum,
+		"username": username,
+	}
+	finalizeNamedProxy(proxy, uri, host, portNum)
+
+	if password != "" {
+		proxy["password"] = password
+	}
+	if privKey := firstNonEmpty(query.Get("private-key"), query.Get("privateKey"), query.Get("key")); privKey != "" {
+		if decoded, decOK := decodeBase64String(privKey); decOK && strings.Contains(decoded, "PRIVATE KEY") {
+			proxy["private-key"] = decoded
+		} else {
+			proxy["private-key"] = privKey
+		}
+	}
+	if passphrase := firstNonEmpty(query.Get("private-key-passphrase"), query.Get("passphrase")); passphrase != "" {
+		proxy["private-key-passphrase"] = passphrase
+	}
+	if hostKeys := splitCommaList(firstNonEmpty(query.Get("host-key"), query.Get("hostKey"))); len(hostKeys) > 0 {
+		proxy["host-key"] = hostKeys
+	}
+	if algs := splitCommaList(firstNonEmpty(query.Get("host-key-algorithms"), query.Get("hostKeyAlgorithms"))); len(algs) > 0 {
+		proxy["host-key-algorithms"] = algs
+	}
+	applyCommonPostPatches(proxy, query)
+	return []map[string]any{proxy}, nil
+}
+
+func convertMieruURI(line string, uri rawShareURI) ([]map[string]any, error) {
+	query := uri.query
+	if uri.scheme == "mierus" || (len(query["port"]) > 0 && len(query["protocol"]) > 0) {
+		rebuilt := line
+		if uri.scheme == "mieru" {
+			rebuilt = "mierus://" + strings.TrimPrefix(line, "mieru://")
+		}
+		return convert.ConvertsV2Ray([]byte(rebuilt))
+	}
+
+	user, pass, _, host, portNum, ok := parseAuthorityEndpoint(uri.auth, 0)
+	portRange := firstNonEmpty(query.Get("port-range"), query.Get("portRange"), query.Get("ports"))
+	if !ok && portRange != "" {
+		user, pass, _, host, _, ok = parseAuthorityEndpoint(uri.auth, 443)
+		portNum = 0
+	}
+	if !ok {
+		return nil, fmt.Errorf("invalid mieru endpoint")
+	}
+
+	username := firstNonEmpty(user, query.Get("username"), query.Get("user"))
+	password := firstNonEmpty(pass, query.Get("password"))
+	if username == "" || password == "" {
+		return nil, fmt.Errorf("mieru requires username and password")
+	}
+	transport := strings.ToUpper(firstNonEmpty(query.Get("transport"), query.Get("protocol"), query.Get("network"), "TCP"))
+
+	proxy := map[string]any{
+		"type":      "mieru",
+		"server":    host,
+		"transport": transport,
+		"username":  username,
+		"password":  password,
+		"udp":       true,
+	}
+	if portRange != "" {
+		proxy["port-range"] = portRange
+	} else {
+		proxy["port"] = portNum
+	}
+	name := resolveFragment(uri)
+	if name == "" {
+		name = firstNonEmpty(query.Get("profile"), net.JoinHostPort(host, fmt.Sprint(firstNonEmpty(portRange, strconv.Itoa(portNum)))))
+	}
+	proxy["name"] = name
+
+	if mux := query.Get("multiplexing"); mux != "" {
+		proxy["multiplexing"] = mux
+	}
+	if hm := firstNonEmpty(query.Get("handshake-mode"), query.Get("handshakeMode")); hm != "" {
+		proxy["handshake-mode"] = hm
+	}
+	if tp := firstNonEmpty(query.Get("traffic-pattern"), query.Get("trafficPattern")); tp != "" {
+		proxy["traffic-pattern"] = tp
+	}
+	applyCommonPostPatches(proxy, query)
+	return []map[string]any{proxy}, nil
+}
+
+func convertSudokuURI(uri rawShareURI) ([]map[string]any, error) {
+	user, pass, hasPass, host, portNum, ok := parseAuthorityEndpoint(uri.auth, 0)
+	if !ok {
+		return nil, fmt.Errorf("invalid sudoku endpoint")
+	}
+	query := uri.query
+	key := user
+	if hasPass {
+		key = pass
+	}
+	key = firstNonEmpty(key, query.Get("key"), query.Get("password"), query.Get("psk"))
+	if key == "" {
+		return nil, fmt.Errorf("sudoku requires key")
+	}
+
+	proxy := map[string]any{
+		"type":   "sudoku",
+		"server": host,
+		"port":   portNum,
+		"key":    key,
+	}
+	finalizeNamedProxy(proxy, uri, host, portNum)
+
+	if aead := firstNonEmpty(query.Get("aead-method"), query.Get("aead"), query.Get("cipher")); aead != "" {
+		proxy["aead-method"] = aead
+	}
+	if tableType := firstNonEmpty(query.Get("table-type"), query.Get("table")); tableType != "" {
+		proxy["table-type"] = tableType
+	}
+	if pMin := query.Get("padding-min"); pMin != "" {
+		if v, err := strconv.Atoi(pMin); err == nil {
+			proxy["padding-min"] = v
+		}
+	}
+	if pMax := query.Get("padding-max"); pMax != "" {
+		if v, err := strconv.Atoi(pMax); err == nil {
+			proxy["padding-max"] = v
+		}
+	}
+	if val, hasPure := hasAnyParam(query, "enable-pure-downlink", "pure-downlink"); hasPure && val != "" {
+		proxy["enable-pure-downlink"] = isTruthyParam(val)
+	}
+	if val, hasMask := hasAnyParam(query, "http-mask", "httpmask"); hasMask && val != "" {
+		proxy["http-mask"] = isTruthyParam(val)
+	}
+	if maskMode := firstNonEmpty(query.Get("http-mask-mode"), query.Get("mask-mode")); maskMode != "" {
+		proxy["http-mask-mode"] = maskMode
+	}
+	if val, hasMaskTLS := hasAnyParam(query, "http-mask-tls", "tls"); hasMaskTLS && val != "" {
+		proxy["http-mask-tls"] = isTruthyParam(val)
+	}
+	if maskHost := firstNonEmpty(query.Get("http-mask-host"), query.Get("host"), query.Get("sni"), query.Get("peer")); maskHost != "" {
+		proxy["http-mask-host"] = maskHost
+	}
+	if pathRoot := firstNonEmpty(query.Get("path-root"), query.Get("path")); pathRoot != "" {
+		proxy["path-root"] = pathRoot
+	}
+	if mux := firstNonEmpty(query.Get("multiplex"), query.Get("mux")); mux != "" {
+		proxy["multiplex"] = mux
+	}
+	if ct := query.Get("custom-table"); ct != "" {
+		proxy["custom-table"] = ct
+	}
+	applyCommonPostPatches(proxy, query)
+	return []map[string]any{proxy}, nil
+}
+
+func convertGostRelayURI(uri rawShareURI) ([]map[string]any, error) {
+	user, pass, _, host, portNum, ok := parseAuthorityEndpoint(uri.auth, 0)
+	if !ok {
+		return nil, fmt.Errorf("invalid gost-relay endpoint")
+	}
+	query := uri.query
+
+	proxy := map[string]any{
+		"type":   "gost-relay",
+		"server": host,
+		"port":   portNum,
+		"udp":    true,
+	}
+	finalizeNamedProxy(proxy, uri, host, portNum)
+
+	if u := firstNonEmpty(user, query.Get("username"), query.Get("user")); u != "" {
+		proxy["username"] = u
+	}
+	if p := firstNonEmpty(pass, query.Get("password")); p != "" {
+		proxy["password"] = p
+	}
+	if isTruthyParam(query.Get("tls")) {
+		proxy["tls"] = true
+	}
+	if isTruthyParam(query.Get("mux")) {
+		proxy["mux"] = true
+	}
+	if isTruthyParam(query.Get("forward")) {
+		proxy["forward"] = true
+	}
+	if sni := firstNonEmpty(query.Get("sni"), query.Get("peer"), query.Get("host")); sni != "" {
+		proxy["sni"] = sni
+	}
+	if val, hasInsecure := hasAnyParam(query, "allowInsecure", "insecure", "allow_insecure", "skip-cert-verify"); hasInsecure && val != "" {
+		proxy["skip-cert-verify"] = isTruthyParam(val)
+	}
+	if pin := firstNonEmpty(query.Get("pcs"), query.Get("hpkp"), query.Get("pinSHA256")); pin != "" {
+		proxy["fingerprint"] = pin
+	}
+	if fp := normalizeClientFingerprint(firstNonEmpty(query.Get("fp"), query.Get("fingerprint"))); fp != "" {
+		proxy["client-fingerprint"] = fp
+	}
+	applyCommonPostPatches(proxy, query)
+	return []map[string]any{proxy}, nil
+}
+
+func convertTrustTunnelURI(uri rawShareURI) ([]map[string]any, error) {
+	user, pass, hasPass, host, portNum, ok := parseAuthorityEndpoint(uri.auth, 443)
+	if !ok {
+		return nil, fmt.Errorf("invalid trusttunnel endpoint")
+	}
+	query := uri.query
+	username := firstNonEmpty(user, query.Get("username"), query.Get("user"))
+	password := pass
+	if !hasPass && password == "" {
+		password = query.Get("password")
+	}
+
+	proxy := map[string]any{
+		"type":   "trusttunnel",
+		"server": host,
+		"port":   portNum,
+		"udp":    true,
+	}
+	finalizeNamedProxy(proxy, uri, host, portNum)
+
+	if username != "" {
+		proxy["username"] = username
+	}
+	if password != "" {
+		proxy["password"] = password
+	}
+	if sni := firstNonEmpty(query.Get("sni"), query.Get("peer")); sni != "" {
+		proxy["sni"] = sni
+	}
+	if alpn := splitCommaList(query.Get("alpn")); len(alpn) > 0 {
+		proxy["alpn"] = alpn
+	}
+	if isTruthyParam(query.Get("quic")) {
+		proxy["quic"] = true
+	}
+	if isTruthyParam(firstNonEmpty(query.Get("health-check"), query.Get("healthCheck"))) {
+		proxy["health-check"] = true
+	}
+	if val, hasInsecure := hasAnyParam(query, "allowInsecure", "insecure", "allow_insecure", "skip-cert-verify"); hasInsecure && val != "" {
+		proxy["skip-cert-verify"] = isTruthyParam(val)
+	}
+	if cc := firstNonEmpty(query.Get("congestion-controller"), query.Get("cc")); cc != "" {
+		proxy["congestion-controller"] = cc
+	}
+	if pin := firstNonEmpty(query.Get("pcs"), query.Get("hpkp"), query.Get("pinSHA256")); pin != "" {
+		proxy["fingerprint"] = pin
+	}
+	if fp := normalizeClientFingerprint(firstNonEmpty(query.Get("fp"), query.Get("fingerprint"))); fp != "" {
+		proxy["client-fingerprint"] = fp
+	}
+	applyCommonPostPatches(proxy, query)
+	return []map[string]any{proxy}, nil
+}
+
+func convertMasqueURI(uri rawShareURI) ([]map[string]any, error) {
+	user, _, _, host, portNum, ok := parseAuthorityEndpoint(uri.auth, 443)
+	if !ok {
+		return nil, fmt.Errorf("invalid masque endpoint")
+	}
+	query := uri.query
+	privKey := normalizeStdBase64Key(firstNonEmpty(
+		user,
+		query.Get("private-key"),
+		query.Get("privateKey"),
+		query.Get("privatekey"),
+		query.Get("key"),
+	))
+	pubKey := normalizeStdBase64Key(firstNonEmpty(
+		query.Get("public-key"),
+		query.Get("publicKey"),
+		query.Get("publickey"),
+		query.Get("peer-public-key"),
+	))
+	if privKey == "" || pubKey == "" {
+		return nil, fmt.Errorf("masque requires private-key and public-key")
+	}
+
+	proxy := map[string]any{
+		"type":        "masque",
+		"server":      host,
+		"port":        portNum,
+		"private-key": privKey,
+		"public-key":  pubKey,
+		"udp":         true,
+	}
+	finalizeNamedProxy(proxy, uri, host, portNum)
+
+	v4, v6 := splitLocalAddresses(firstNonEmpty(query.Get("address"), query.Get("ip")))
+	if v6Explicit := strings.TrimSpace(query.Get("ipv6")); v6Explicit != "" {
+		v6 = v6Explicit
+	}
+	if v4 == "" && v6 == "" {
+		v4 = "172.16.0.2/32"
+	}
+	if v4 != "" {
+		proxy["ip"] = v4
+	}
+	if v6 != "" {
+		proxy["ipv6"] = v6
+	}
+	if endpointURI := query.Get("uri"); endpointURI != "" {
+		proxy["uri"] = endpointURI
+	}
+	if sni := firstNonEmpty(query.Get("sni"), query.Get("peer")); sni != "" {
+		proxy["sni"] = sni
+	}
+	if network := query.Get("network"); network != "" {
+		proxy["network"] = network
+	}
+	if mtuStr := query.Get("mtu"); mtuStr != "" {
+		if mtu, err := strconv.Atoi(mtuStr); err == nil && mtu > 0 {
+			proxy["mtu"] = mtu
+		}
+	}
+	if cc := firstNonEmpty(query.Get("congestion-controller"), query.Get("cc")); cc != "" {
+		proxy["congestion-controller"] = cc
+	}
+	if val, hasInsecure := hasAnyParam(query, "allowInsecure", "insecure", "allow_insecure", "skip-cert-verify"); hasInsecure && val != "" {
+		proxy["skip-cert-verify"] = isTruthyParam(val)
+	}
+	if dnsList := splitCommaList(query.Get("dns")); len(dnsList) > 0 {
+		proxy["dns"] = dnsList
+		proxy["remote-dns-resolve"] = true
+	}
+	applyCommonPostPatches(proxy, query)
+	return []map[string]any{proxy}, nil
+}
+
+func convertShadowQuicURI(uri rawShareURI) ([]map[string]any, error) {
+	user, pass, hasPass, host, portNum, ok := parseAuthorityEndpoint(uri.auth, 443)
+	if !ok {
+		return nil, fmt.Errorf("invalid shadowquic endpoint")
+	}
+	query := uri.query
+	username := query.Get("username")
+	password := query.Get("password")
+	if hasPass {
+		username = firstNonEmpty(user, username)
+		password = firstNonEmpty(pass, password)
+	} else if user != "" && password == "" {
+		password = user
+	}
+
+	proxy := map[string]any{
+		"type":   "shadowquic",
+		"server": host,
+		"port":   portNum,
+	}
+	finalizeNamedProxy(proxy, uri, host, portNum)
+
+	if username != "" {
+		proxy["username"] = username
+	}
+	if password != "" {
+		proxy["password"] = password
+	}
+	if sni := firstNonEmpty(query.Get("sni"), query.Get("peer")); sni != "" {
+		proxy["sni"] = sni
+	}
+	if alpn := splitCommaList(query.Get("alpn")); len(alpn) > 0 {
+		proxy["alpn"] = alpn
+	}
+	if isTruthyParam(firstNonEmpty(query.Get("zero-rtt"), query.Get("zero_rtt"))) {
+		proxy["zero-rtt"] = true
+	}
+	if isTruthyParam(firstNonEmpty(query.Get("udp-over-stream"), query.Get("udp_over_stream"))) {
+		proxy["udp-over-stream"] = true
+	}
+	if kaStr := firstNonEmpty(query.Get("keep-alive-interval"), query.Get("keepalive")); kaStr != "" {
+		if ka, err := strconv.Atoi(kaStr); err == nil && ka > 0 {
+			proxy["keep-alive-interval"] = ka
+		}
+	}
+	if cc := firstNonEmpty(query.Get("congestion-controller"), query.Get("cc")); cc != "" {
+		proxy["congestion-controller"] = cc
+	}
+	if up := firstNonEmpty(query.Get("up"), query.Get("upmbps")); up != "" {
+		proxy["up"] = up
+	}
+	if down := firstNonEmpty(query.Get("down"), query.Get("downmbps")); down != "" {
+		proxy["down"] = down
+	}
+	applyCommonPostPatches(proxy, query)
+	return []map[string]any{proxy}, nil
 }

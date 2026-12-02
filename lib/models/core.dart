@@ -510,6 +510,7 @@ abstract class TestDelayParams with _$TestDelayParams {
     @JsonKey(name: 'proxy-name') required String proxyName,
     @JsonKey(name: 'test-url') required String testUrl,
     required int timeout,
+    @JsonKey(includeIfNull: false) Map<String, dynamic>? proxy,
   }) = _TestDelayParams;
 
   factory TestDelayParams.fromJson(Map<String, Object?> json) =>

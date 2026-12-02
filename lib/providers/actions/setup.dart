@@ -701,6 +701,27 @@ class SetupAction extends _$SetupAction {
     }
     final options = setupState.overrides.proxyProviders;
     final proxies = <String, dynamic>{};
+    if (usedProxyProviders.contains(kNodePoolAllProvider)) {
+      final allPath = await appPath.nodePoolAllPath;
+      await File(
+        allPath,
+      ).safeWriteAsString(buildNodePoolProviderYaml(setupState.appProxies));
+      proxies[kNodePoolAllProvider] = {
+        ...nodePoolAllProviderDefinition(allPath),
+        ...?options[kNodePoolAllProvider]?.definition,
+      };
+    }
+    if (usedProxyProviders.contains(kNodePoolFastProvider)) {
+      final fastPath = await appPath.nodePoolFastPath;
+      final fastProxies = selectFastTierProxies(setupState.appProxies);
+      await File(
+        fastPath,
+      ).safeWriteAsString(buildNodePoolProviderYaml(fastProxies));
+      proxies[kNodePoolFastProvider] = {
+        ...nodePoolFastProviderDefinition(fastPath),
+        ...?options[kNodePoolFastProvider]?.definition,
+      };
+    }
     for (final entry in setupState.profileProviders.entries) {
       if (!usedProxyProviders.contains(entry.key)) {
         continue;

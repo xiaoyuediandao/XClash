@@ -4161,4 +4161,138 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get httpConditionTip =>
       '같은 필드의 조건은 하나만 맞으면 되고, 다른 필드의 조건은 모두 맞아야 합니다.';
+
+  @override
+  String get nodePool => '노드 풀';
+
+  @override
+  String get nodePoolDesc => '다중 프로토콜 노드를 계속 추가하고 고속 병렬 가속 및 죽은 노드 정리를 관리합니다';
+
+  @override
+  String get nodePoolMasterProfileLabel => '통합 노드 풀';
+
+  @override
+  String get addToNodePool => '노드 풀에 추가';
+
+  @override
+  String get addToNodePoolDesc =>
+      '공유 링크, 구독 URL, WireGuard 설정 또는 Clash YAML을 통합 풀에 병합합니다';
+
+  @override
+  String get nodePoolInputHint =>
+      '공유 링크(vless://, hy2://, wg://, tuic://, anytls://, ss:// 등), 구독 URL, Base64, WireGuard .conf 또는 Clash YAML 붙여넣기';
+
+  @override
+  String get nodePoolImportFile => '파일 가져오기(.conf / .yaml / .txt)';
+
+  @override
+  String get nodePoolPasteClipboard => '클립보드에서 붙여넣기';
+
+  @override
+  String nodePoolMergeSummary(Object added, Object updated, Object skipped) {
+    return '$added개 추가, $updated개 업데이트, 중복 $skipped개 건너뜀';
+  }
+
+  @override
+  String nodePoolSyncSummary(Object added, Object updated, Object removed) {
+    return '구독 동기화 완료: +$added, ~$updated, -$removed';
+  }
+
+  @override
+  String nodePoolSummaryCounts(
+    Object enabled,
+    Object fast,
+    Object quarantined,
+  ) {
+    return '활성 $enabled · 고속 풀 $fast · 격리 $quarantined';
+  }
+
+  @override
+  String get nodePoolFilterAll => '전체';
+
+  @override
+  String get nodePoolFilterActive => '활성';
+
+  @override
+  String get nodePoolFilterFast => '고속 풀';
+
+  @override
+  String get nodePoolFilterQuarantined => '격리됨';
+
+  @override
+  String get nodePoolFastBadge => '고속';
+
+  @override
+  String get nodePoolQuarantinedBadge => '격리됨';
+
+  @override
+  String get nodePoolManualSource => '수동 추가';
+
+  @override
+  String get nodePoolTestAll => '전체 속도 테스트';
+
+  @override
+  String get nodePoolTesting => '테스트 중…';
+
+  @override
+  String nodePoolTestDone(Object alive, Object failed, Object quarantined) {
+    return '정상 $alive개, 실패 $failed개, 자동 격리 $quarantined개';
+  }
+
+  @override
+  String get nodePoolCleanDead => '죽은 노드 정리';
+
+  @override
+  String nodePoolCleanDeadAsk(Object count) {
+    return '실패했거나 격리된 노드 $count개를 풀에서 삭제할까요?';
+  }
+
+  @override
+  String get nodePoolDisableDead => '타임아웃 노드 격리';
+
+  @override
+  String get nodePoolNoDeadNodes => '정리할 실패 또는 격리된 노드가 없습니다';
+
+  @override
+  String get nodePoolSubscriptions => '연결된 구독';
+
+  @override
+  String get nodePoolSyncAllSubscriptions => '전체 동기화';
+
+  @override
+  String nodePoolRemoveSubscriptionAsk(Object source, Object count) {
+    return '구독 $source을(를) 제거하고 연결된 노드 $count개를 삭제할까요?';
+  }
+
+  @override
+  String get nodePoolActivateProfile => '노드 풀 사용';
+
+  @override
+  String get nodePoolActiveTag => '사용 중';
+
+  @override
+  String get nodePoolEmptyTitle => '노드 풀이 비어 있습니다';
+
+  @override
+  String get nodePoolEmptyTip =>
+      '\'노드 풀에 추가\'를 눌러 VLESS, VMess, Hysteria2, TUIC, AnyTLS, WireGuard, Shadowsocks, Trojan, Snell, SSH, Mieru, Masque 또는 구독 링크를 추가하세요.';
+
+  @override
+  String get nodePoolEditYaml => 'YAML 편집';
+
+  @override
+  String get nodePoolNewYamlNode => 'YAML로 노드 추가';
+
+  @override
+  String get nodePoolYamlInvalid =>
+      'name, type, server, port가 포함된 단일 프록시 YAML을 입력하세요';
+
+  @override
+  String get nodePoolStrategiesTip =>
+      '내장 전략: 스마트 최적 · 균형 병렬 · 초고속 병렬 · 자동 장애 조치';
+
+  @override
+  String nodePoolConsecutiveFailures(Object count) {
+    return '연속 시간 초과 $count회';
+  }
 }

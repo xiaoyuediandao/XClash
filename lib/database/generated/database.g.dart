@@ -3907,8 +3907,64 @@ class $CustomProxiesTable extends CustomProxies
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   ).withConverter<Set<String>?>($CustomProxiesTable.$converteremptyOptionsn);
+  static const VerificationMeta _enabledMeta = const VerificationMeta(
+    'enabled',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, definition, order, emptyOptions];
+  late final GeneratedColumn<bool> enabled = GeneratedColumn<bool>(
+    'enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _failCountMeta = const VerificationMeta(
+    'failCount',
+  );
+  @override
+  late final GeneratedColumn<int> failCount = GeneratedColumn<int>(
+    'fail_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _lastDelayMeta = const VerificationMeta(
+    'lastDelay',
+  );
+  @override
+  late final GeneratedColumn<int> lastDelay = GeneratedColumn<int>(
+    'last_delay',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    definition,
+    order,
+    emptyOptions,
+    enabled,
+    source,
+    failCount,
+    lastDelay,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -3928,6 +3984,30 @@ class $CustomProxiesTable extends CustomProxies
       context.handle(
         _orderMeta,
         order.isAcceptableOrUnknown(data['order']!, _orderMeta),
+      );
+    }
+    if (data.containsKey('enabled')) {
+      context.handle(
+        _enabledMeta,
+        enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    }
+    if (data.containsKey('fail_count')) {
+      context.handle(
+        _failCountMeta,
+        failCount.isAcceptableOrUnknown(data['fail_count']!, _failCountMeta),
+      );
+    }
+    if (data.containsKey('last_delay')) {
+      context.handle(
+        _lastDelayMeta,
+        lastDelay.isAcceptableOrUnknown(data['last_delay']!, _lastDelayMeta),
       );
     }
     return context;
@@ -3959,6 +4039,22 @@ class $CustomProxiesTable extends CustomProxies
           data['${effectivePrefix}empty_options'],
         ),
       ),
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled'],
+      )!,
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      ),
+      failCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fail_count'],
+      )!,
+      lastDelay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_delay'],
+      ),
     );
   }
 
@@ -3980,11 +4076,19 @@ class RawCustomProxy extends DataClass implements Insertable<RawCustomProxy> {
   final Map<String, dynamic> definition;
   final String? order;
   final Set<String>? emptyOptions;
+  final bool enabled;
+  final String? source;
+  final int failCount;
+  final int? lastDelay;
   const RawCustomProxy({
     required this.id,
     required this.definition,
     this.order,
     this.emptyOptions,
+    required this.enabled,
+    this.source,
+    required this.failCount,
+    this.lastDelay,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4003,6 +4107,14 @@ class RawCustomProxy extends DataClass implements Insertable<RawCustomProxy> {
         $CustomProxiesTable.$converteremptyOptionsn.toSql(emptyOptions),
       );
     }
+    map['enabled'] = Variable<bool>(enabled);
+    if (!nullToAbsent || source != null) {
+      map['source'] = Variable<String>(source);
+    }
+    map['fail_count'] = Variable<int>(failCount);
+    if (!nullToAbsent || lastDelay != null) {
+      map['last_delay'] = Variable<int>(lastDelay);
+    }
     return map;
   }
 
@@ -4016,6 +4128,14 @@ class RawCustomProxy extends DataClass implements Insertable<RawCustomProxy> {
       emptyOptions: emptyOptions == null && nullToAbsent
           ? const Value.absent()
           : Value(emptyOptions),
+      enabled: Value(enabled),
+      source: source == null && nullToAbsent
+          ? const Value.absent()
+          : Value(source),
+      failCount: Value(failCount),
+      lastDelay: lastDelay == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastDelay),
     );
   }
 
@@ -4029,6 +4149,10 @@ class RawCustomProxy extends DataClass implements Insertable<RawCustomProxy> {
       definition: serializer.fromJson<Map<String, dynamic>>(json['definition']),
       order: serializer.fromJson<String?>(json['order']),
       emptyOptions: serializer.fromJson<Set<String>?>(json['emptyOptions']),
+      enabled: serializer.fromJson<bool>(json['enabled']),
+      source: serializer.fromJson<String?>(json['source']),
+      failCount: serializer.fromJson<int>(json['failCount']),
+      lastDelay: serializer.fromJson<int?>(json['lastDelay']),
     );
   }
   @override
@@ -4039,6 +4163,10 @@ class RawCustomProxy extends DataClass implements Insertable<RawCustomProxy> {
       'definition': serializer.toJson<Map<String, dynamic>>(definition),
       'order': serializer.toJson<String?>(order),
       'emptyOptions': serializer.toJson<Set<String>?>(emptyOptions),
+      'enabled': serializer.toJson<bool>(enabled),
+      'source': serializer.toJson<String?>(source),
+      'failCount': serializer.toJson<int>(failCount),
+      'lastDelay': serializer.toJson<int?>(lastDelay),
     };
   }
 
@@ -4047,11 +4175,19 @@ class RawCustomProxy extends DataClass implements Insertable<RawCustomProxy> {
     Map<String, dynamic>? definition,
     Value<String?> order = const Value.absent(),
     Value<Set<String>?> emptyOptions = const Value.absent(),
+    bool? enabled,
+    Value<String?> source = const Value.absent(),
+    int? failCount,
+    Value<int?> lastDelay = const Value.absent(),
   }) => RawCustomProxy(
     id: id ?? this.id,
     definition: definition ?? this.definition,
     order: order.present ? order.value : this.order,
     emptyOptions: emptyOptions.present ? emptyOptions.value : this.emptyOptions,
+    enabled: enabled ?? this.enabled,
+    source: source.present ? source.value : this.source,
+    failCount: failCount ?? this.failCount,
+    lastDelay: lastDelay.present ? lastDelay.value : this.lastDelay,
   );
   RawCustomProxy copyWithCompanion(CustomProxiesCompanion data) {
     return RawCustomProxy(
@@ -4063,6 +4199,10 @@ class RawCustomProxy extends DataClass implements Insertable<RawCustomProxy> {
       emptyOptions: data.emptyOptions.present
           ? data.emptyOptions.value
           : this.emptyOptions,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      source: data.source.present ? data.source.value : this.source,
+      failCount: data.failCount.present ? data.failCount.value : this.failCount,
+      lastDelay: data.lastDelay.present ? data.lastDelay.value : this.lastDelay,
     );
   }
 
@@ -4072,13 +4212,26 @@ class RawCustomProxy extends DataClass implements Insertable<RawCustomProxy> {
           ..write('id: $id, ')
           ..write('definition: $definition, ')
           ..write('order: $order, ')
-          ..write('emptyOptions: $emptyOptions')
+          ..write('emptyOptions: $emptyOptions, ')
+          ..write('enabled: $enabled, ')
+          ..write('source: $source, ')
+          ..write('failCount: $failCount, ')
+          ..write('lastDelay: $lastDelay')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, definition, order, emptyOptions);
+  int get hashCode => Object.hash(
+    id,
+    definition,
+    order,
+    emptyOptions,
+    enabled,
+    source,
+    failCount,
+    lastDelay,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -4086,7 +4239,11 @@ class RawCustomProxy extends DataClass implements Insertable<RawCustomProxy> {
           other.id == this.id &&
           other.definition == this.definition &&
           other.order == this.order &&
-          other.emptyOptions == this.emptyOptions);
+          other.emptyOptions == this.emptyOptions &&
+          other.enabled == this.enabled &&
+          other.source == this.source &&
+          other.failCount == this.failCount &&
+          other.lastDelay == this.lastDelay);
 }
 
 class CustomProxiesCompanion extends UpdateCompanion<RawCustomProxy> {
@@ -4094,29 +4251,49 @@ class CustomProxiesCompanion extends UpdateCompanion<RawCustomProxy> {
   final Value<Map<String, dynamic>> definition;
   final Value<String?> order;
   final Value<Set<String>?> emptyOptions;
+  final Value<bool> enabled;
+  final Value<String?> source;
+  final Value<int> failCount;
+  final Value<int?> lastDelay;
   const CustomProxiesCompanion({
     this.id = const Value.absent(),
     this.definition = const Value.absent(),
     this.order = const Value.absent(),
     this.emptyOptions = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.source = const Value.absent(),
+    this.failCount = const Value.absent(),
+    this.lastDelay = const Value.absent(),
   });
   CustomProxiesCompanion.insert({
     this.id = const Value.absent(),
     required Map<String, dynamic> definition,
     this.order = const Value.absent(),
     this.emptyOptions = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.source = const Value.absent(),
+    this.failCount = const Value.absent(),
+    this.lastDelay = const Value.absent(),
   }) : definition = Value(definition);
   static Insertable<RawCustomProxy> custom({
     Expression<int>? id,
     Expression<String>? definition,
     Expression<String>? order,
     Expression<String>? emptyOptions,
+    Expression<bool>? enabled,
+    Expression<String>? source,
+    Expression<int>? failCount,
+    Expression<int>? lastDelay,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (definition != null) 'definition': definition,
       if (order != null) 'order': order,
       if (emptyOptions != null) 'empty_options': emptyOptions,
+      if (enabled != null) 'enabled': enabled,
+      if (source != null) 'source': source,
+      if (failCount != null) 'fail_count': failCount,
+      if (lastDelay != null) 'last_delay': lastDelay,
     });
   }
 
@@ -4125,12 +4302,20 @@ class CustomProxiesCompanion extends UpdateCompanion<RawCustomProxy> {
     Value<Map<String, dynamic>>? definition,
     Value<String?>? order,
     Value<Set<String>?>? emptyOptions,
+    Value<bool>? enabled,
+    Value<String?>? source,
+    Value<int>? failCount,
+    Value<int?>? lastDelay,
   }) {
     return CustomProxiesCompanion(
       id: id ?? this.id,
       definition: definition ?? this.definition,
       order: order ?? this.order,
       emptyOptions: emptyOptions ?? this.emptyOptions,
+      enabled: enabled ?? this.enabled,
+      source: source ?? this.source,
+      failCount: failCount ?? this.failCount,
+      lastDelay: lastDelay ?? this.lastDelay,
     );
   }
 
@@ -4153,6 +4338,18 @@ class CustomProxiesCompanion extends UpdateCompanion<RawCustomProxy> {
         $CustomProxiesTable.$converteremptyOptionsn.toSql(emptyOptions.value),
       );
     }
+    if (enabled.present) {
+      map['enabled'] = Variable<bool>(enabled.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (failCount.present) {
+      map['fail_count'] = Variable<int>(failCount.value);
+    }
+    if (lastDelay.present) {
+      map['last_delay'] = Variable<int>(lastDelay.value);
+    }
     return map;
   }
 
@@ -4162,7 +4359,11 @@ class CustomProxiesCompanion extends UpdateCompanion<RawCustomProxy> {
           ..write('id: $id, ')
           ..write('definition: $definition, ')
           ..write('order: $order, ')
-          ..write('emptyOptions: $emptyOptions')
+          ..write('emptyOptions: $emptyOptions, ')
+          ..write('enabled: $enabled, ')
+          ..write('source: $source, ')
+          ..write('failCount: $failCount, ')
+          ..write('lastDelay: $lastDelay')
           ..write(')'))
         .toString();
   }
@@ -8516,6 +8717,10 @@ typedef $$CustomProxiesTableCreateCompanionBuilder =
       required Map<String, dynamic> definition,
       Value<String?> order,
       Value<Set<String>?> emptyOptions,
+      Value<bool> enabled,
+      Value<String?> source,
+      Value<int> failCount,
+      Value<int?> lastDelay,
     });
 typedef $$CustomProxiesTableUpdateCompanionBuilder =
     CustomProxiesCompanion Function({
@@ -8523,6 +8728,10 @@ typedef $$CustomProxiesTableUpdateCompanionBuilder =
       Value<Map<String, dynamic>> definition,
       Value<String?> order,
       Value<Set<String>?> emptyOptions,
+      Value<bool> enabled,
+      Value<String?> source,
+      Value<int> failCount,
+      Value<int?> lastDelay,
     });
 
 final class $$CustomProxiesTableReferences
@@ -8587,6 +8796,26 @@ class $$CustomProxiesTableFilterComposer
     builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
+  ColumnFilters<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get failCount => $composableBuilder(
+    column: $table.failCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastDelay => $composableBuilder(
+    column: $table.lastDelay,
+    builder: (column) => ColumnFilters(column),
+  );
+
   Expression<bool> proxyDialersRefs(
     Expression<bool> Function($$ProxyDialersTableFilterComposer f) f,
   ) {
@@ -8641,6 +8870,26 @@ class $$CustomProxiesTableOrderingComposer
     column: $table.emptyOptions,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get failCount => $composableBuilder(
+    column: $table.failCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastDelay => $composableBuilder(
+    column: $table.lastDelay,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CustomProxiesTableAnnotationComposer
@@ -8669,6 +8918,18 @@ class $$CustomProxiesTableAnnotationComposer
         column: $table.emptyOptions,
         builder: (column) => column,
       );
+
+  GeneratedColumn<bool> get enabled =>
+      $composableBuilder(column: $table.enabled, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<int> get failCount =>
+      $composableBuilder(column: $table.failCount, builder: (column) => column);
+
+  GeneratedColumn<int> get lastDelay =>
+      $composableBuilder(column: $table.lastDelay, builder: (column) => column);
 
   Expression<T> proxyDialersRefs<T extends Object>(
     Expression<T> Function($$ProxyDialersTableAnnotationComposer a) f,
@@ -8728,11 +8989,19 @@ class $$CustomProxiesTableTableManager
                 Value<Map<String, dynamic>> definition = const Value.absent(),
                 Value<String?> order = const Value.absent(),
                 Value<Set<String>?> emptyOptions = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<String?> source = const Value.absent(),
+                Value<int> failCount = const Value.absent(),
+                Value<int?> lastDelay = const Value.absent(),
               }) => CustomProxiesCompanion(
                 id: id,
                 definition: definition,
                 order: order,
                 emptyOptions: emptyOptions,
+                enabled: enabled,
+                source: source,
+                failCount: failCount,
+                lastDelay: lastDelay,
               ),
           createCompanionCallback:
               ({
@@ -8740,11 +9009,19 @@ class $$CustomProxiesTableTableManager
                 required Map<String, dynamic> definition,
                 Value<String?> order = const Value.absent(),
                 Value<Set<String>?> emptyOptions = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<String?> source = const Value.absent(),
+                Value<int> failCount = const Value.absent(),
+                Value<int?> lastDelay = const Value.absent(),
               }) => CustomProxiesCompanion.insert(
                 id: id,
                 definition: definition,
                 order: order,
                 emptyOptions: emptyOptions,
+                enabled: enabled,
+                source: source,
+                failCount: failCount,
+                lastDelay: lastDelay,
               ),
           withReferenceMapper: (p0) => p0
               .map(

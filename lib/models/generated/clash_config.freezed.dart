@@ -686,7 +686,7 @@ mixin _$CustomProxy {
 
 @JsonKey(fromJson: Snowflake.buildId) int get id; Map<String, dynamic> get definition; String? get order;/// Options the form lists with no value yet, which [definition] cannot
 /// hold since the core reads every key in it.
- Set<ProxyField> get emptyOptions;
+ Set<ProxyField> get emptyOptions; bool get enabled; String? get source; int get failCount; int? get lastDelay;
 /// Create a copy of CustomProxy
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -700,20 +700,20 @@ $CustomProxyCopyWith<CustomProxy> get copyWith => _$CustomProxyCopyWithImpl<Cust
 @override
 bool operator ==(Object other) {
   final _this = this as CustomProxy;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is CustomProxy&&(identical(other.id, _this.id) || other.id == _this.id)&&const DeepCollectionEquality().equals(other.definition, _this.definition)&&(identical(other.order, _this.order) || other.order == _this.order)&&const DeepCollectionEquality().equals(other.emptyOptions, _this.emptyOptions));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CustomProxy&&(identical(other.id, _this.id) || other.id == _this.id)&&const DeepCollectionEquality().equals(other.definition, _this.definition)&&(identical(other.order, _this.order) || other.order == _this.order)&&const DeepCollectionEquality().equals(other.emptyOptions, _this.emptyOptions)&&(identical(other.enabled, _this.enabled) || other.enabled == _this.enabled)&&(identical(other.source, _this.source) || other.source == _this.source)&&(identical(other.failCount, _this.failCount) || other.failCount == _this.failCount)&&(identical(other.lastDelay, _this.lastDelay) || other.lastDelay == _this.lastDelay));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as CustomProxy;
-  return Object.hash(runtimeType,_this.id,const DeepCollectionEquality().hash(_this.definition),_this.order,const DeepCollectionEquality().hash(_this.emptyOptions));
+  return Object.hash(runtimeType,_this.id,const DeepCollectionEquality().hash(_this.definition),_this.order,const DeepCollectionEquality().hash(_this.emptyOptions),_this.enabled,_this.source,_this.failCount,_this.lastDelay);
 }
 
 @override
 String toString() {
   final _this = this as CustomProxy;
-  return 'CustomProxy(id: ${_this.id}, definition: ${_this.definition}, order: ${_this.order}, emptyOptions: ${_this.emptyOptions})';
+  return 'CustomProxy(id: ${_this.id}, definition: ${_this.definition}, order: ${_this.order}, emptyOptions: ${_this.emptyOptions}, enabled: ${_this.enabled}, source: ${_this.source}, failCount: ${_this.failCount}, lastDelay: ${_this.lastDelay})';
 }
 
 
@@ -724,7 +724,7 @@ abstract mixin class $CustomProxyCopyWith<$Res>  {
   factory $CustomProxyCopyWith(CustomProxy value, $Res Function(CustomProxy) _then) = _$CustomProxyCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(fromJson: Snowflake.buildId) int id, Map<String, dynamic> definition, String? order, Set<ProxyField> emptyOptions
+@JsonKey(fromJson: Snowflake.buildId) int id, Map<String, dynamic> definition, String? order, Set<ProxyField> emptyOptions, bool enabled, String? source, int failCount, int? lastDelay
 });
 
 
@@ -741,13 +741,17 @@ class _$CustomProxyCopyWithImpl<$Res>
 
 /// Create a copy of CustomProxy
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? definition = null,Object? order = freezed,Object? emptyOptions = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? definition = null,Object? order = freezed,Object? emptyOptions = null,Object? enabled = null,Object? source = freezed,Object? failCount = null,Object? lastDelay = freezed,}) {
   return _then(CustomProxy(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,definition: null == definition ? _self.definition : definition // ignore: cast_nullable_to_non_nullable
 as Map<String, dynamic>,order: freezed == order ? _self.order : order // ignore: cast_nullable_to_non_nullable
 as String?,emptyOptions: null == emptyOptions ? _self.emptyOptions : emptyOptions // ignore: cast_nullable_to_non_nullable
-as Set<ProxyField>,
+as Set<ProxyField>,enabled: null == enabled ? _self.enabled : enabled // ignore: cast_nullable_to_non_nullable
+as bool,source: freezed == source ? _self.source : source // ignore: cast_nullable_to_non_nullable
+as String?,failCount: null == failCount ? _self.failCount : failCount // ignore: cast_nullable_to_non_nullable
+as int,lastDelay: freezed == lastDelay ? _self.lastDelay : lastDelay // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 
@@ -832,10 +836,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(fromJson: Snowflake.buildId)  int id,  Map<String, dynamic> definition,  String? order,  Set<ProxyField> emptyOptions)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(fromJson: Snowflake.buildId)  int id,  Map<String, dynamic> definition,  String? order,  Set<ProxyField> emptyOptions,  bool enabled,  String? source,  int failCount,  int? lastDelay)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _CustomProxy() when $default != null:
-return $default(_that.id,_that.definition,_that.order,_that.emptyOptions);case _:
+return $default(_that.id,_that.definition,_that.order,_that.emptyOptions,_that.enabled,_that.source,_that.failCount,_that.lastDelay);case _:
   return orElse();
 
 }
@@ -853,10 +857,10 @@ return $default(_that.id,_that.definition,_that.order,_that.emptyOptions);case _
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(fromJson: Snowflake.buildId)  int id,  Map<String, dynamic> definition,  String? order,  Set<ProxyField> emptyOptions)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(fromJson: Snowflake.buildId)  int id,  Map<String, dynamic> definition,  String? order,  Set<ProxyField> emptyOptions,  bool enabled,  String? source,  int failCount,  int? lastDelay)  $default,) {final _that = this;
 switch (_that) {
 case _CustomProxy():
-return $default(_that.id,_that.definition,_that.order,_that.emptyOptions);case _:
+return $default(_that.id,_that.definition,_that.order,_that.emptyOptions,_that.enabled,_that.source,_that.failCount,_that.lastDelay);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -873,10 +877,10 @@ return $default(_that.id,_that.definition,_that.order,_that.emptyOptions);case _
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(fromJson: Snowflake.buildId)  int id,  Map<String, dynamic> definition,  String? order,  Set<ProxyField> emptyOptions)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(fromJson: Snowflake.buildId)  int id,  Map<String, dynamic> definition,  String? order,  Set<ProxyField> emptyOptions,  bool enabled,  String? source,  int failCount,  int? lastDelay)?  $default,) {final _that = this;
 switch (_that) {
 case _CustomProxy() when $default != null:
-return $default(_that.id,_that.definition,_that.order,_that.emptyOptions);case _:
+return $default(_that.id,_that.definition,_that.order,_that.emptyOptions,_that.enabled,_that.source,_that.failCount,_that.lastDelay);case _:
   return null;
 
 }
@@ -888,7 +892,7 @@ return $default(_that.id,_that.definition,_that.order,_that.emptyOptions);case _
 @JsonSerializable()
 
 class _CustomProxy implements CustomProxy {
-  const _CustomProxy({@JsonKey(fromJson: Snowflake.buildId) required this.id,  Map<String, dynamic> definition = const {}, this.order,  Set<ProxyField> emptyOptions = const {}}): _definition = definition,_emptyOptions = emptyOptions;
+  const _CustomProxy({@JsonKey(fromJson: Snowflake.buildId) required this.id,  Map<String, dynamic> definition = const {}, this.order,  Set<ProxyField> emptyOptions = const {}, this.enabled = true, this.source, this.failCount = 0, this.lastDelay}): _definition = definition,_emptyOptions = emptyOptions;
   factory _CustomProxy.fromJson(Map<String, dynamic> json) => _$CustomProxyFromJson(json);
 
 @override@JsonKey(fromJson: Snowflake.buildId) final  int id;
@@ -911,6 +915,10 @@ class _CustomProxy implements CustomProxy {
   return EqualUnmodifiableSetView(_emptyOptions);
 }
 
+@override@JsonKey() final  bool enabled;
+@override final  String? source;
+@override@JsonKey() final  int failCount;
+@override final  int? lastDelay;
 
 /// Create a copy of CustomProxy
 /// with the given fields replaced by the non-null parameter values.
@@ -925,18 +933,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _CustomProxy&&(identical(other.id, id) || other.id == id)&&const DeepCollectionEquality().equals(other.definition, _definition)&&(identical(other.order, order) || other.order == order)&&const DeepCollectionEquality().equals(other.emptyOptions, _emptyOptions));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _CustomProxy&&(identical(other.id, id) || other.id == id)&&const DeepCollectionEquality().equals(other.definition, _definition)&&(identical(other.order, order) || other.order == order)&&const DeepCollectionEquality().equals(other.emptyOptions, _emptyOptions)&&(identical(other.enabled, enabled) || other.enabled == enabled)&&(identical(other.source, source) || other.source == source)&&(identical(other.failCount, failCount) || other.failCount == failCount)&&(identical(other.lastDelay, lastDelay) || other.lastDelay == lastDelay));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,const DeepCollectionEquality().hash(_definition),order,const DeepCollectionEquality().hash(_emptyOptions));
+    return Object.hash(runtimeType,id,const DeepCollectionEquality().hash(_definition),order,const DeepCollectionEquality().hash(_emptyOptions),enabled,source,failCount,lastDelay);
 }
 
 @override
 String toString() {
-    return 'CustomProxy(id: $id, definition: $definition, order: $order, emptyOptions: $emptyOptions)';
+    return 'CustomProxy(id: $id, definition: $definition, order: $order, emptyOptions: $emptyOptions, enabled: $enabled, source: $source, failCount: $failCount, lastDelay: $lastDelay)';
 }
 
 
@@ -947,7 +955,7 @@ abstract mixin class _$CustomProxyCopyWith<$Res> implements $CustomProxyCopyWith
   factory _$CustomProxyCopyWith(_CustomProxy value, $Res Function(_CustomProxy) _then) = __$CustomProxyCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(fromJson: Snowflake.buildId) int id, Map<String, dynamic> definition, String? order, Set<ProxyField> emptyOptions
+@JsonKey(fromJson: Snowflake.buildId) int id, Map<String, dynamic> definition, String? order, Set<ProxyField> emptyOptions, bool enabled, String? source, int failCount, int? lastDelay
 });
 
 
@@ -964,13 +972,17 @@ class __$CustomProxyCopyWithImpl<$Res>
 
 /// Create a copy of CustomProxy
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? definition = null,Object? order = freezed,Object? emptyOptions = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? definition = null,Object? order = freezed,Object? emptyOptions = null,Object? enabled = null,Object? source = freezed,Object? failCount = null,Object? lastDelay = freezed,}) {
   return _then(_CustomProxy(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,definition: null == definition ? _self._definition : definition // ignore: cast_nullable_to_non_nullable
 as Map<String, dynamic>,order: freezed == order ? _self.order : order // ignore: cast_nullable_to_non_nullable
 as String?,emptyOptions: null == emptyOptions ? _self._emptyOptions : emptyOptions // ignore: cast_nullable_to_non_nullable
-as Set<ProxyField>,
+as Set<ProxyField>,enabled: null == enabled ? _self.enabled : enabled // ignore: cast_nullable_to_non_nullable
+as bool,source: freezed == source ? _self.source : source // ignore: cast_nullable_to_non_nullable
+as String?,failCount: null == failCount ? _self.failCount : failCount // ignore: cast_nullable_to_non_nullable
+as int,lastDelay: freezed == lastDelay ? _self.lastDelay : lastDelay // ignore: cast_nullable_to_non_nullable
+as int?,
   ));
 }
 

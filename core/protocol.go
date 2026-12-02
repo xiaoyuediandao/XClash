@@ -260,9 +260,10 @@ type RouteState struct {
 }
 
 type TestDelayParams struct {
-	ProxyName string `json:"proxy-name"`
-	TestUrl   string `json:"test-url"`
-	Timeout   int64  `json:"timeout"`
+	ProxyName string         `json:"proxy-name"`
+	TestUrl   string         `json:"test-url"`
+	Timeout   int64          `json:"timeout"`
+	Proxy     map[string]any `json:"proxy,omitempty"`
 }
 
 type Delay struct {

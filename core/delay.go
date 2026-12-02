@@ -2,10 +2,12 @@ package core
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sync/atomic"
 	"time"
 
+	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/common/utils"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/tunnel"
@@ -80,6 +82,19 @@ func handleTestDelay(params *TestDelayParams) *Delay {
 	result := &Delay{Name: params.ProxyName, Url: url, Value: delayFailed}
 
 	proxy := lookupProxy(params.ProxyName)
+	if proxy == nil && len(params.Proxy) > 0 {
+		probe := maps.Clone(params.Proxy)
+		delete(probe, "dialer-proxy")
+		switch probe["type"] {
+		case "tailscale", "easytier":
+			name, _ := probe["name"].(string)
+			probe["name"] = name + validationNameSuffix
+		}
+		if parsed, err := adapter.ParseProxy(probe); err == nil {
+			proxy = parsed
+			defer func() { _ = parsed.Close() }()
+		}
+	}
 	if proxy == nil {
 		reportMissingDelayTestProxy(params.ProxyName)
 		return result

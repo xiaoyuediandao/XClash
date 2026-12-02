@@ -359,15 +359,30 @@ abstract class CustomProxy with _$CustomProxy {
     /// Options the form lists with no value yet, which [definition] cannot
     /// hold since the core reads every key in it.
     @Default({}) Set<ProxyField> emptyOptions,
+    @Default(true) bool enabled,
+    String? source,
+    @Default(0) int failCount,
+    int? lastDelay,
   }) = _CustomProxy;
 
   factory CustomProxy.fromJson(Map<String, Object?> json) =>
       _$CustomProxyFromJson(json);
 
-  factory CustomProxy.fromDefinition(Map definition, {int? id}) {
+  factory CustomProxy.fromDefinition(
+    Map definition, {
+    int? id,
+    bool enabled = true,
+    String? source,
+    int failCount = 0,
+    int? lastDelay,
+  }) {
     return CustomProxy(
       id: id ?? snowflake.id,
       definition: Map<String, dynamic>.from(definition),
+      enabled: enabled,
+      source: source,
+      failCount: failCount,
+      lastDelay: lastDelay,
     );
   }
 }

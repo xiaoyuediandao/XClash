@@ -41,6 +41,7 @@ part 'actions/mitm_modules.dart';
 part 'actions/clash_providers.dart';
 part 'actions/icon_sets.dart';
 part 'actions/geo_resource.dart';
+part 'actions/node_pool.dart';
 part 'actions/resources.dart';
 part 'actions/updating.dart';
 part 'generated/action.g.dart';

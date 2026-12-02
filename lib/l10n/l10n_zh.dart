@@ -4036,4 +4036,135 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get httpConditionTip => '同一字段的条件满足其一即可，不同字段的都要满足。';
+
+  @override
+  String get nodePool => '节点池';
+
+  @override
+  String get nodePoolDesc => '持续追加多协议节点，智能调度并发加速，一键淘汰失效节点';
+
+  @override
+  String get nodePoolMasterProfileLabel => '聚合节点池';
+
+  @override
+  String get addToNodePool => '加入节点池';
+
+  @override
+  String get addToNodePoolDesc => '将分享链接、订阅地址、WireGuard 配置或 Clash YAML 增量并入节点池';
+
+  @override
+  String get nodePoolInputHint =>
+      '粘贴分享链接（vless://、hy2://、wg://、tuic://、anytls://、ss:// 等）、订阅链接、Base64 文本、WireGuard .conf 或 Clash YAML';
+
+  @override
+  String get nodePoolImportFile => '导入文件（.conf / .yaml / .txt）';
+
+  @override
+  String get nodePoolPasteClipboard => '从剪贴板粘贴';
+
+  @override
+  String nodePoolMergeSummary(Object added, Object updated, Object skipped) {
+    return '新增 $added 个，更新 $updated 个，跳过重复 $skipped 个';
+  }
+
+  @override
+  String nodePoolSyncSummary(Object added, Object updated, Object removed) {
+    return '订阅已同步：新增 $added，更新 $updated，移除 $removed';
+  }
+
+  @override
+  String nodePoolSummaryCounts(
+    Object enabled,
+    Object fast,
+    Object quarantined,
+  ) {
+    return '$enabled 启用 · $fast 极速池 · $quarantined 已隔离';
+  }
+
+  @override
+  String get nodePoolFilterAll => '全部';
+
+  @override
+  String get nodePoolFilterActive => '启用中';
+
+  @override
+  String get nodePoolFilterFast => '极速池';
+
+  @override
+  String get nodePoolFilterQuarantined => '已隔离';
+
+  @override
+  String get nodePoolFastBadge => '快池';
+
+  @override
+  String get nodePoolQuarantinedBadge => '已隔离';
+
+  @override
+  String get nodePoolManualSource => '手动添加';
+
+  @override
+  String get nodePoolTestAll => '全池测速';
+
+  @override
+  String get nodePoolTesting => '测速中…';
+
+  @override
+  String nodePoolTestDone(Object alive, Object failed, Object quarantined) {
+    return '可用 $alive 个，超时 $failed 个，自动隔离 $quarantined 个';
+  }
+
+  @override
+  String get nodePoolCleanDead => '清理失效节点';
+
+  @override
+  String nodePoolCleanDeadAsk(Object count) {
+    return '确认从节点池中彻底删除 $count 个超时或已隔离的失效节点吗？';
+  }
+
+  @override
+  String get nodePoolDisableDead => '隔离超时节点';
+
+  @override
+  String get nodePoolNoDeadNodes => '当前没有超时或已隔离的失效节点';
+
+  @override
+  String get nodePoolSubscriptions => '已接入订阅源';
+
+  @override
+  String get nodePoolSyncAllSubscriptions => '全部同步';
+
+  @override
+  String nodePoolRemoveSubscriptionAsk(Object source, Object count) {
+    return '移除订阅源 $source 并删除其关联的 $count 个节点吗？';
+  }
+
+  @override
+  String get nodePoolActivateProfile => '启用节点池配置';
+
+  @override
+  String get nodePoolActiveTag => '当前使用中';
+
+  @override
+  String get nodePoolEmptyTitle => '节点池还没有节点';
+
+  @override
+  String get nodePoolEmptyTip =>
+      '点击“加入节点池”即可持续添加 VLESS、VMess、Hysteria2、TUIC、AnyTLS、WireGuard、Shadowsocks、Trojan、Snell、SSH、Mieru、Masque 或订阅链接。';
+
+  @override
+  String get nodePoolEditYaml => '编辑 YAML';
+
+  @override
+  String get nodePoolNewYamlNode => 'YAML 新建节点';
+
+  @override
+  String get nodePoolYamlInvalid => '请输入包含 name、type、server、port 的单条代理节点 YAML';
+
+  @override
+  String get nodePoolStrategiesTip => '内置策略：智能最优 · 均衡并发 · 极速并发 · 故障切换';
+
+  @override
+  String nodePoolConsecutiveFailures(Object count) {
+    return '连续超时 $count 次';
+  }
 }

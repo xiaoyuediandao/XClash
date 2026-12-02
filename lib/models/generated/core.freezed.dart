@@ -8729,7 +8729,7 @@ as dynamic,
 /// @nodoc
 mixin _$TestDelayParams {
 
-@JsonKey(name: 'proxy-name') String get proxyName;@JsonKey(name: 'test-url') String get testUrl; int get timeout;
+@JsonKey(name: 'proxy-name') String get proxyName;@JsonKey(name: 'test-url') String get testUrl; int get timeout;@JsonKey(includeIfNull: false) Map<String, dynamic>? get proxy;
 /// Create a copy of TestDelayParams
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -8743,20 +8743,20 @@ $TestDelayParamsCopyWith<TestDelayParams> get copyWith => _$TestDelayParamsCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as TestDelayParams;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TestDelayParams&&(identical(other.proxyName, _this.proxyName) || other.proxyName == _this.proxyName)&&(identical(other.testUrl, _this.testUrl) || other.testUrl == _this.testUrl)&&(identical(other.timeout, _this.timeout) || other.timeout == _this.timeout));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TestDelayParams&&(identical(other.proxyName, _this.proxyName) || other.proxyName == _this.proxyName)&&(identical(other.testUrl, _this.testUrl) || other.testUrl == _this.testUrl)&&(identical(other.timeout, _this.timeout) || other.timeout == _this.timeout)&&const DeepCollectionEquality().equals(other.proxy, _this.proxy));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as TestDelayParams;
-  return Object.hash(runtimeType,_this.proxyName,_this.testUrl,_this.timeout);
+  return Object.hash(runtimeType,_this.proxyName,_this.testUrl,_this.timeout,const DeepCollectionEquality().hash(_this.proxy));
 }
 
 @override
 String toString() {
   final _this = this as TestDelayParams;
-  return 'TestDelayParams(proxyName: ${_this.proxyName}, testUrl: ${_this.testUrl}, timeout: ${_this.timeout})';
+  return 'TestDelayParams(proxyName: ${_this.proxyName}, testUrl: ${_this.testUrl}, timeout: ${_this.timeout}, proxy: ${_this.proxy})';
 }
 
 
@@ -8767,7 +8767,7 @@ abstract mixin class $TestDelayParamsCopyWith<$Res>  {
   factory $TestDelayParamsCopyWith(TestDelayParams value, $Res Function(TestDelayParams) _then) = _$TestDelayParamsCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'proxy-name') String proxyName,@JsonKey(name: 'test-url') String testUrl, int timeout
+@JsonKey(name: 'proxy-name') String proxyName,@JsonKey(name: 'test-url') String testUrl, int timeout,@JsonKey(includeIfNull: false) Map<String, dynamic>? proxy
 });
 
 
@@ -8784,12 +8784,13 @@ class _$TestDelayParamsCopyWithImpl<$Res>
 
 /// Create a copy of TestDelayParams
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? proxyName = null,Object? testUrl = null,Object? timeout = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? proxyName = null,Object? testUrl = null,Object? timeout = null,Object? proxy = freezed,}) {
   return _then(TestDelayParams(
 proxyName: null == proxyName ? _self.proxyName : proxyName // ignore: cast_nullable_to_non_nullable
 as String,testUrl: null == testUrl ? _self.testUrl : testUrl // ignore: cast_nullable_to_non_nullable
 as String,timeout: null == timeout ? _self.timeout : timeout // ignore: cast_nullable_to_non_nullable
-as int,
+as int,proxy: freezed == proxy ? _self.proxy : proxy // ignore: cast_nullable_to_non_nullable
+as Map<String, dynamic>?,
   ));
 }
 
@@ -8874,10 +8875,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'proxy-name')  String proxyName, @JsonKey(name: 'test-url')  String testUrl,  int timeout)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'proxy-name')  String proxyName, @JsonKey(name: 'test-url')  String testUrl,  int timeout, @JsonKey(includeIfNull: false)  Map<String, dynamic>? proxy)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TestDelayParams() when $default != null:
-return $default(_that.proxyName,_that.testUrl,_that.timeout);case _:
+return $default(_that.proxyName,_that.testUrl,_that.timeout,_that.proxy);case _:
   return orElse();
 
 }
@@ -8895,10 +8896,10 @@ return $default(_that.proxyName,_that.testUrl,_that.timeout);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'proxy-name')  String proxyName, @JsonKey(name: 'test-url')  String testUrl,  int timeout)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'proxy-name')  String proxyName, @JsonKey(name: 'test-url')  String testUrl,  int timeout, @JsonKey(includeIfNull: false)  Map<String, dynamic>? proxy)  $default,) {final _that = this;
 switch (_that) {
 case _TestDelayParams():
-return $default(_that.proxyName,_that.testUrl,_that.timeout);case _:
+return $default(_that.proxyName,_that.testUrl,_that.timeout,_that.proxy);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -8915,10 +8916,10 @@ return $default(_that.proxyName,_that.testUrl,_that.timeout);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'proxy-name')  String proxyName, @JsonKey(name: 'test-url')  String testUrl,  int timeout)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'proxy-name')  String proxyName, @JsonKey(name: 'test-url')  String testUrl,  int timeout, @JsonKey(includeIfNull: false)  Map<String, dynamic>? proxy)?  $default,) {final _that = this;
 switch (_that) {
 case _TestDelayParams() when $default != null:
-return $default(_that.proxyName,_that.testUrl,_that.timeout);case _:
+return $default(_that.proxyName,_that.testUrl,_that.timeout,_that.proxy);case _:
   return null;
 
 }
@@ -8930,12 +8931,21 @@ return $default(_that.proxyName,_that.testUrl,_that.timeout);case _:
 @JsonSerializable()
 
 class _TestDelayParams implements TestDelayParams {
-  const _TestDelayParams({@JsonKey(name: 'proxy-name') required this.proxyName, @JsonKey(name: 'test-url') required this.testUrl, required this.timeout});
+  const _TestDelayParams({@JsonKey(name: 'proxy-name') required this.proxyName, @JsonKey(name: 'test-url') required this.testUrl, required this.timeout, @JsonKey(includeIfNull: false)  Map<String, dynamic>? proxy}): _proxy = proxy;
   factory _TestDelayParams.fromJson(Map<String, dynamic> json) => _$TestDelayParamsFromJson(json);
 
 @override@JsonKey(name: 'proxy-name') final  String proxyName;
 @override@JsonKey(name: 'test-url') final  String testUrl;
 @override final  int timeout;
+ final  Map<String, dynamic>? _proxy;
+@override@JsonKey(includeIfNull: false) Map<String, dynamic>? get proxy {
+  final value = _proxy;
+  if (value == null) return null;
+  if (_proxy is EqualUnmodifiableMapView) return _proxy;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableMapView(value);
+}
+
 
 /// Create a copy of TestDelayParams
 /// with the given fields replaced by the non-null parameter values.
@@ -8950,18 +8960,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TestDelayParams&&(identical(other.proxyName, proxyName) || other.proxyName == proxyName)&&(identical(other.testUrl, testUrl) || other.testUrl == testUrl)&&(identical(other.timeout, timeout) || other.timeout == timeout));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TestDelayParams&&(identical(other.proxyName, proxyName) || other.proxyName == proxyName)&&(identical(other.testUrl, testUrl) || other.testUrl == testUrl)&&(identical(other.timeout, timeout) || other.timeout == timeout)&&const DeepCollectionEquality().equals(other.proxy, _proxy));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,proxyName,testUrl,timeout);
+    return Object.hash(runtimeType,proxyName,testUrl,timeout,const DeepCollectionEquality().hash(_proxy));
 }
 
 @override
 String toString() {
-    return 'TestDelayParams(proxyName: $proxyName, testUrl: $testUrl, timeout: $timeout)';
+    return 'TestDelayParams(proxyName: $proxyName, testUrl: $testUrl, timeout: $timeout, proxy: $proxy)';
 }
 
 
@@ -8972,7 +8982,7 @@ abstract mixin class _$TestDelayParamsCopyWith<$Res> implements $TestDelayParams
   factory _$TestDelayParamsCopyWith(_TestDelayParams value, $Res Function(_TestDelayParams) _then) = __$TestDelayParamsCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'proxy-name') String proxyName,@JsonKey(name: 'test-url') String testUrl, int timeout
+@JsonKey(name: 'proxy-name') String proxyName,@JsonKey(name: 'test-url') String testUrl, int timeout,@JsonKey(includeIfNull: false) Map<String, dynamic>? proxy
 });
 
 
@@ -8989,12 +8999,13 @@ class __$TestDelayParamsCopyWithImpl<$Res>
 
 /// Create a copy of TestDelayParams
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? proxyName = null,Object? testUrl = null,Object? timeout = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? proxyName = null,Object? testUrl = null,Object? timeout = null,Object? proxy = freezed,}) {
   return _then(_TestDelayParams(
 proxyName: null == proxyName ? _self.proxyName : proxyName // ignore: cast_nullable_to_non_nullable
 as String,testUrl: null == testUrl ? _self.testUrl : testUrl // ignore: cast_nullable_to_non_nullable
 as String,timeout: null == timeout ? _self.timeout : timeout // ignore: cast_nullable_to_non_nullable
-as int,
+as int,proxy: freezed == proxy ? _self._proxy : proxy // ignore: cast_nullable_to_non_nullable
+as Map<String, dynamic>?,
   ));
 }
 

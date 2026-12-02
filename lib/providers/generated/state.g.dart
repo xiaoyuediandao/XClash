@@ -1220,7 +1220,7 @@ final class CustomProfileProxyProviderIsValidProvider
 }
 
 String _$customProfileProxyProviderIsValidHash() =>
-    r'85354503656de3faa3ecddfc0e3fcdecc8062eeb';
+    r'edd958ad175003ce4a8c7bf1eebceeb4914f836d';
 
 final class CustomProfileProxyProviderIsValidFamily extends $Family
     with $FunctionalFamilyOverride<bool, (int, String?)> {

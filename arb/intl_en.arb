@@ -1421,5 +1421,76 @@
       }
     }
   },
-  "httpConditionTip": "Conditions on one field match any of them, on different fields all."
+  "httpConditionTip": "Conditions on one field match any of them, on different fields all.",
+  "nodePool": "Node pool",
+  "nodePoolDesc": "Append multi-protocol nodes, auto-accelerate fast nodes, and retire dead ones",
+  "nodePoolMasterProfileLabel": "Unified Node Pool",
+  "addToNodePool": "Add to node pool",
+  "addToNodePoolDesc": "Append share links, subscriptions, WireGuard configs, or Clash YAML into the unified pool",
+  "nodePoolInputHint": "Paste share links (vless://, hy2://, wg://, tuic://, anytls://, ss://...), subscription URLs, Base64 bundles, WireGuard .conf, or Clash YAML",
+  "nodePoolImportFile": "Import file (.conf / .yaml / .txt)",
+  "nodePoolPasteClipboard": "Paste from clipboard",
+  "nodePoolMergeSummary": "Added {added}, updated {updated}, skipped {skipped} duplicate",
+  "@nodePoolMergeSummary": {
+    "placeholders": {
+      "added": {},
+      "updated": {},
+      "skipped": {}
+    }
+  },
+  "nodePoolSyncSummary": "Synced subscription: +{added}, ~{updated}, -{removed}",
+  "@nodePoolSyncSummary": {
+    "placeholders": {
+      "added": {},
+      "updated": {},
+      "removed": {}
+    }
+  },
+  "nodePoolSummaryCounts": "{enabled} active · {fast} fast-tier · {quarantined} quarantined",
+  "@nodePoolSummaryCounts": {
+    "placeholders": {
+      "enabled": {},
+      "fast": {},
+      "quarantined": {}
+    }
+  },
+  "nodePoolFilterAll": "All",
+  "nodePoolFilterActive": "Active",
+  "nodePoolFilterFast": "Fast tier",
+  "nodePoolFilterQuarantined": "Quarantined",
+  "nodePoolFastBadge": "FAST",
+  "nodePoolQuarantinedBadge": "Quarantined",
+  "nodePoolManualSource": "Manual",
+  "nodePoolTestAll": "Test pool",
+  "nodePoolTesting": "Testing…",
+  "nodePoolTestDone": "Alive {alive}, failed {failed}, auto-quarantined {quarantined}",
+  "@nodePoolTestDone": {
+    "placeholders": {
+      "alive": {},
+      "failed": {},
+      "quarantined": {}
+    }
+  },
+  "nodePoolCleanDead": "Clean dead nodes",
+  "nodePoolCleanDeadAsk": "Delete {count} failed or quarantined nodes from the pool?",
+  "nodePoolDisableDead": "Quarantine failed",
+  "nodePoolNoDeadNodes": "No failed or quarantined nodes to clean",
+  "nodePoolSubscriptions": "Subscriptions",
+  "nodePoolSyncAllSubscriptions": "Sync all",
+  "nodePoolRemoveSubscriptionAsk": "Remove subscription {source} and delete its {count} nodes from the pool?",
+  "@nodePoolRemoveSubscriptionAsk": {
+    "placeholders": {
+      "source": {},
+      "count": {}
+    }
+  },
+  "nodePoolActivateProfile": "Use node pool",
+  "nodePoolActiveTag": "Active",
+  "nodePoolEmptyTitle": "Node pool is empty",
+  "nodePoolEmptyTip": "Tap Add to node pool to append VLESS, VMess, Hysteria2, TUIC, AnyTLS, WireGuard, Shadowsocks, Trojan, Snell, SSH, Mieru, Masque, or subscription links.",
+  "nodePoolEditYaml": "Edit YAML",
+  "nodePoolNewYamlNode": "Add YAML node",
+  "nodePoolYamlInvalid": "Enter a valid single proxy mapping with name, type, server, and port",
+  "nodePoolStrategiesTip": "Strategies: Smart Best · Balanced Concurrent · Stripe Concurrent · Auto Failover",
+  "nodePoolConsecutiveFailures": "{count}× timeout"
 }

@@ -4083,4 +4083,137 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get httpConditionTip => '同じフィールドの条件はいずれか一つ、異なるフィールドの条件はすべてに一致します。';
+
+  @override
+  String get nodePool => 'ノードプール';
+
+  @override
+  String get nodePoolDesc => '複数プロトコルのノードを継続追加し、高速並列加速と死活整理を一括管理します';
+
+  @override
+  String get nodePoolMasterProfileLabel => '統合ノードプール';
+
+  @override
+  String get addToNodePool => 'ノードプールに追加';
+
+  @override
+  String get addToNodePoolDesc =>
+      '共有リンク、サブスクリプション、WireGuard 設定、Clash YAML を統合プールへ追加します';
+
+  @override
+  String get nodePoolInputHint =>
+      '共有リンク（vless://、hy2://、wg://、tuic://、anytls://、ss:// など）、購読 URL、Base64、WireGuard .conf、Clash YAML を貼り付け';
+
+  @override
+  String get nodePoolImportFile => 'ファイル読込（.conf / .yaml / .txt）';
+
+  @override
+  String get nodePoolPasteClipboard => 'クリップボードから貼り付け';
+
+  @override
+  String nodePoolMergeSummary(Object added, Object updated, Object skipped) {
+    return '$added 件追加、$updated 件更新、重複 $skipped 件をスキップ';
+  }
+
+  @override
+  String nodePoolSyncSummary(Object added, Object updated, Object removed) {
+    return '購読を同期：+$added、~$updated、-$removed';
+  }
+
+  @override
+  String nodePoolSummaryCounts(
+    Object enabled,
+    Object fast,
+    Object quarantined,
+  ) {
+    return '有効 $enabled · 高速枠 $fast · 隔離 $quarantined';
+  }
+
+  @override
+  String get nodePoolFilterAll => 'すべて';
+
+  @override
+  String get nodePoolFilterActive => '有効';
+
+  @override
+  String get nodePoolFilterFast => '高速枠';
+
+  @override
+  String get nodePoolFilterQuarantined => '隔離済み';
+
+  @override
+  String get nodePoolFastBadge => '高速';
+
+  @override
+  String get nodePoolQuarantinedBadge => '隔離済み';
+
+  @override
+  String get nodePoolManualSource => '手動追加';
+
+  @override
+  String get nodePoolTestAll => '一括速度テスト';
+
+  @override
+  String get nodePoolTesting => 'テスト中…';
+
+  @override
+  String nodePoolTestDone(Object alive, Object failed, Object quarantined) {
+    return '応答 $alive 件、失敗 $failed 件、自動隔離 $quarantined 件';
+  }
+
+  @override
+  String get nodePoolCleanDead => '応答なしノードを整理';
+
+  @override
+  String nodePoolCleanDeadAsk(Object count) {
+    return '失敗または隔離済みの $count 件のノードをプールから削除しますか？';
+  }
+
+  @override
+  String get nodePoolDisableDead => 'タイムアウトを隔離';
+
+  @override
+  String get nodePoolNoDeadNodes => '整理対象の失敗・隔離済みノードはありません';
+
+  @override
+  String get nodePoolSubscriptions => '連携サブスクリプション';
+
+  @override
+  String get nodePoolSyncAllSubscriptions => 'すべて同期';
+
+  @override
+  String nodePoolRemoveSubscriptionAsk(Object source, Object count) {
+    return '購読 $source を解除し、関連する $count 件のノードを削除しますか？';
+  }
+
+  @override
+  String get nodePoolActivateProfile => 'ノードプールを使用';
+
+  @override
+  String get nodePoolActiveTag => '使用中';
+
+  @override
+  String get nodePoolEmptyTitle => 'ノードプールは空です';
+
+  @override
+  String get nodePoolEmptyTip =>
+      '「ノードプールに追加」から VLESS、VMess、Hysteria2、TUIC、AnyTLS、WireGuard、Shadowsocks、Trojan、Snell、SSH、Mieru、Masque または購読リンクを追加できます。';
+
+  @override
+  String get nodePoolEditYaml => 'YAML を編集';
+
+  @override
+  String get nodePoolNewYamlNode => 'YAML でノード追加';
+
+  @override
+  String get nodePoolYamlInvalid =>
+      'name、type、server、port を含む単一のプロキシ YAML を入力してください';
+
+  @override
+  String get nodePoolStrategiesTip => '内蔵戦略：スマート最適 · 均衡並列 · 高速並列 · 自動フェイルオーバー';
+
+  @override
+  String nodePoolConsecutiveFailures(Object count) {
+    return '連続失敗 $count 回';
+  }
 }

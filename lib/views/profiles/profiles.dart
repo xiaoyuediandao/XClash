@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'add.dart';
 import 'edit.dart';
+import 'node_pool.dart';
 import 'preview.dart';
 
 double get _profileItemHeight {
@@ -66,29 +67,38 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
   }
 
   List<IconButtonData> _buildActions(List<Profile> profiles) {
-    return profiles.isNotEmpty
-        ? [
-            IconButtonData(
-              glyph: AppGlyphs.sync,
-              onPressed: () {
-                _updateProfiles(profiles);
-              },
-              tooltip: context.appLocalizations.update,
-            ),
-            IconButtonData(
-              glyph: AppGlyphs.sort,
-              onPressed: () {
-                showNestedSheet(
-                  context,
-                  builder: (_) {
-                    return ReorderableProfilesSheet(profiles: profiles);
-                  },
-                );
-              },
-              tooltip: context.appLocalizations.profilesSort,
-            ),
-          ]
-        : [];
+    if (profiles.isEmpty) {
+      return [
+        IconButtonData(
+          glyph: AppGlyphs.layers,
+          onPressed: () {
+            pushNestedPage<void>(context, const NodePoolView());
+          },
+          tooltip: context.appLocalizations.nodePool,
+        ),
+      ];
+    }
+    return [
+      IconButtonData(
+        glyph: AppGlyphs.sync,
+        onPressed: () {
+          _updateProfiles(profiles);
+        },
+        tooltip: context.appLocalizations.update,
+      ),
+      IconButtonData(
+        glyph: AppGlyphs.sort,
+        onPressed: () {
+          showNestedSheet(
+            context,
+            builder: (_) {
+              return ReorderableProfilesSheet(profiles: profiles);
+            },
+          );
+        },
+        tooltip: context.appLocalizations.profilesSort,
+      ),
+    ];
   }
 
   @override
@@ -446,6 +456,13 @@ class ProfileItem extends ConsumerWidget {
         onPressed: () => _handleEdit(context),
       ),
       if (isCustom) ...[
+        PopupMenuItem(
+          glyph: AppGlyphs.layers,
+          label: appLocalizations.nodePool,
+          onPressed: () {
+            pushNestedPage<void>(context, const NodePoolView());
+          },
+        ),
         PopupMenuItem(
           glyph: AppGlyphs.textShort,
           label: appLocalizations.rename,

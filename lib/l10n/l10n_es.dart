@@ -4335,4 +4335,140 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get httpConditionTip =>
       'Las condiciones de un mismo campo se cumplen con una de ellas; las de campos distintos, todas.';
+
+  @override
+  String get nodePool => 'Pool de nodos';
+
+  @override
+  String get nodePoolDesc =>
+      'Añade nodos multiprotocolo, acelera en paralelo los más rápidos y limpia los caídos';
+
+  @override
+  String get nodePoolMasterProfileLabel => 'Pool de nodos unificado';
+
+  @override
+  String get addToNodePool => 'Añadir al pool de nodos';
+
+  @override
+  String get addToNodePoolDesc =>
+      'Incorpora enlaces compartidos, suscripciones, configs WireGuard o Clash YAML al pool unificado';
+
+  @override
+  String get nodePoolInputHint =>
+      'Pega enlaces (vless://, hy2://, wg://, tuic://, anytls://, ss://...), URL de suscripción, Base64, WireGuard .conf o Clash YAML';
+
+  @override
+  String get nodePoolImportFile => 'Importar archivo (.conf / .yaml / .txt)';
+
+  @override
+  String get nodePoolPasteClipboard => 'Pegar del portapapeles';
+
+  @override
+  String nodePoolMergeSummary(Object added, Object updated, Object skipped) {
+    return '$added añadidos, $updated actualizados, $skipped duplicados omitidos';
+  }
+
+  @override
+  String nodePoolSyncSummary(Object added, Object updated, Object removed) {
+    return 'Suscripción sincronizada: +$added, ~$updated, -$removed';
+  }
+
+  @override
+  String nodePoolSummaryCounts(
+    Object enabled,
+    Object fast,
+    Object quarantined,
+  ) {
+    return '$enabled activos · $fast rápidos · $quarantined aislados';
+  }
+
+  @override
+  String get nodePoolFilterAll => 'Todos';
+
+  @override
+  String get nodePoolFilterActive => 'Activos';
+
+  @override
+  String get nodePoolFilterFast => 'Nivel rápido';
+
+  @override
+  String get nodePoolFilterQuarantined => 'Aislados';
+
+  @override
+  String get nodePoolFastBadge => 'RÁPIDO';
+
+  @override
+  String get nodePoolQuarantinedBadge => 'Aislado';
+
+  @override
+  String get nodePoolManualSource => 'Manual';
+
+  @override
+  String get nodePoolTestAll => 'Probar pool';
+
+  @override
+  String get nodePoolTesting => 'Probando…';
+
+  @override
+  String nodePoolTestDone(Object alive, Object failed, Object quarantined) {
+    return '$alive activos, $failed fallidos, $quarantined aislados auto';
+  }
+
+  @override
+  String get nodePoolCleanDead => 'Limpiar nodos caídos';
+
+  @override
+  String nodePoolCleanDeadAsk(Object count) {
+    return '¿Eliminar $count nodos fallidos o aislados del pool?';
+  }
+
+  @override
+  String get nodePoolDisableDead => 'Aislar fallidos';
+
+  @override
+  String get nodePoolNoDeadNodes =>
+      'No hay nodos fallidos ni aislados que limpiar';
+
+  @override
+  String get nodePoolSubscriptions => 'Suscripciones';
+
+  @override
+  String get nodePoolSyncAllSubscriptions => 'Sincronizar todo';
+
+  @override
+  String nodePoolRemoveSubscriptionAsk(Object source, Object count) {
+    return '¿Quitar la suscripción $source y eliminar sus $count nodos del pool?';
+  }
+
+  @override
+  String get nodePoolActivateProfile => 'Usar pool de nodos';
+
+  @override
+  String get nodePoolActiveTag => 'Activo';
+
+  @override
+  String get nodePoolEmptyTitle => 'El pool de nodos está vacío';
+
+  @override
+  String get nodePoolEmptyTip =>
+      'Toca «Añadir al pool de nodos» para agregar VLESS, VMess, Hysteria2, TUIC, AnyTLS, WireGuard, Shadowsocks, Trojan, Snell, SSH, Mieru, Masque o suscripciones.';
+
+  @override
+  String get nodePoolEditYaml => 'Editar YAML';
+
+  @override
+  String get nodePoolNewYamlNode => 'Añadir nodo YAML';
+
+  @override
+  String get nodePoolYamlInvalid =>
+      'Introduce un nodo YAML válido con name, type, server y port';
+
+  @override
+  String get nodePoolStrategiesTip =>
+      'Estrategias: Óptimo inteligente · Concurrente equilibrado · Concurrente rápido · Conmutación';
+
+  @override
+  String nodePoolConsecutiveFailures(Object count) {
+    return '$count fallos seguidos';
+  }
 }

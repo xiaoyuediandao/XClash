@@ -7,6 +7,7 @@ import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/profiles/custom/custom.dart';
+import 'package:fl_clash/views/profiles/node_pool.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -152,6 +153,18 @@ class AddProfileMenu extends ConsumerWidget {
               label: appLocalizations.sendFromPhone,
               onPressed: () => _toSendFromPhone(ref),
             ),
+          PopupMenuItem(
+            section: const PopupMenuSection(),
+            glyph: AppGlyphs.layers,
+            label: appLocalizations.addToNodePool,
+            onPressed: () => showAddToNodePoolDialog(context, ref),
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.nodeGroup,
+            label: appLocalizations.nodePool,
+            onPressed: () =>
+                pushNestedPage<void>(context, const NodePoolView()),
+          ),
           PopupMenuItem(
             section: const PopupMenuSection(),
             glyph: AppGlyphs.customize,

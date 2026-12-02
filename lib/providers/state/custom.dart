@@ -85,6 +85,9 @@ bool customProfileProxyProviderIsValid(
   int profileId,
   String? providerName,
 ) {
+  if (nodePoolProviderNames.contains(providerName)) {
+    return true;
+  }
   return ref.watch(
     customProfileDataProvider(
       profileId,
@@ -765,7 +768,12 @@ List<CustomIssue> proxyGroupIssues(ProxyGroup group, CustomProfileData data) {
           data.proxyGroups.any(
             (item) =>
                 item.id != group.id &&
-                (item.use?.any(data.proxyProviders.contains) ?? false),
+                (item.use?.any(
+                      (provider) =>
+                          data.proxyProviders.contains(provider) ||
+                          nodePoolProviderNames.contains(provider),
+                    ) ??
+                    false),
           );
   final missingProxies = [
     for (final item in proxies)
@@ -780,7 +788,11 @@ List<CustomIssue> proxyGroupIssues(ProxyGroup group, CustomProfileData data) {
       !reservedProxyNames.contains(emptyFallback) &&
       !data.namedProxies.contains(emptyFallback);
   final missingProviders = use
-      .where((item) => !data.proxyProviders.contains(item))
+      .where(
+        (item) =>
+            !data.proxyProviders.contains(item) &&
+            !nodePoolProviderNames.contains(item),
+      )
       .toList();
   final stored = _storedGroups[data] ??= _StoredGroups(data);
   final List<String>? loop;

@@ -1,0 +1,733 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:collection/collection.dart';
+import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/share_link_profile.dart';
+import 'package:fl_clash/common/yaml.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/clash_config.dart';
+import 'package:yaml/yaml.dart';
+
+const kNodePoolAllProvider = 'xclash-pool-all';
+const kNodePoolFastProvider = 'xclash-pool-fast';
+
+const nodePoolProviderNames = {kNodePoolAllProvider, kNodePoolFastProvider};
+
+const nodePoolSelectGroup = shareLinkSelectGroup;
+const nodePoolDirectGroup = shareLinkDirectGroup;
+const nodePoolBestGroup = '⚡ 智能最优';
+const nodePoolBalancedGroup = '🌐 均衡并发';
+const nodePoolStripeGroup = '⚡ 极速并发';
+const nodePoolFailoverGroup = '🛡️ 故障切换';
+const nodePoolFastHashInnerGroup = '_🌐 快池哈希';
+const nodePoolFastRobinInnerGroup = '_⚡ 快池轮询';
+
+const nodePoolFallbackProxyName = 'POOL-EMPTY-FALLBACK';
+
+const kNodePoolFastProbeUrl = 'https://cp.cloudflare.com/generate_204';
+const kNodePoolFastTierMax = 12;
+const kNodePoolQuarantineFailures = 3;
+
+const reservedNodePoolNames = {
+  ...reservedShareLinkProxyNames,
+  nodePoolBestGroup,
+  nodePoolBalancedGroup,
+  nodePoolStripeGroup,
+  nodePoolFailoverGroup,
+  nodePoolFastHashInnerGroup,
+  nodePoolFastRobinInnerGroup,
+  nodePoolFallbackProxyName,
+};
+
+class NodePoolMergeResult {
+  const NodePoolMergeResult({
+    required this.next,
+    this.added = 0,
+    this.updated = 0,
+    this.skipped = 0,
+    this.removed = 0,
+  });
+
+  final List<CustomProxy> next;
+  final int added;
+  final int updated;
+  final int skipped;
+  final int removed;
+
+  bool get hasChanges => added > 0 || updated > 0 || removed > 0;
+}
+
+class ClassifiedNodePoolInput {
+  const ClassifiedNodePoolInput({
+    this.decodeLines = const [],
+    this.yamlProxies = const [],
+    this.subscriptionUrls = const [],
+  });
+
+  final List<String> decodeLines;
+  final List<Map<String, dynamic>> yamlProxies;
+  final List<String> subscriptionUrls;
+
+  bool get isEmpty =>
+      decodeLines.isEmpty && yamlProxies.isEmpty && subscriptionUrls.isEmpty;
+}
+
+class BatchProbeSummary {
+  const BatchProbeSummary({
+    required this.next,
+    required this.aliveCount,
+    required this.failedCount,
+    required this.autoQuarantinedCount,
+    required this.networkHealthy,
+  });
+
+  final List<CustomProxy> next;
+  final int aliveCount;
+  final int failedCount;
+  final int autoQuarantinedCount;
+  final bool networkHealthy;
+}
+
+String proxyEndpointKey(Map<String, dynamic> definition) {
+  final type = (definition['type']?.toString() ?? '').trim().toLowerCase();
+  final server = (definition['server']?.toString() ?? '').trim().toLowerCase();
+  final port = (definition['port']?.toString() ?? '').trim();
+  final portRange = (definition['port-range']?.toString() ?? '').trim();
+  final network = (definition['network']?.toString() ?? '')
+      .trim()
+      .toLowerCase();
+  final transport = (definition['transport']?.toString() ?? '')
+      .trim()
+      .toLowerCase();
+  final wsOpts = definition['ws-opts'];
+  final wsPath = wsOpts is Map ? (wsOpts['path']?.toString() ?? '').trim() : '';
+  final grpcOpts = definition['grpc-opts'];
+  final grpcSvc = grpcOpts is Map
+      ? (grpcOpts['grpc-service-name']?.toString() ?? '').trim()
+      : '';
+  final h2Opts = definition['h2-opts'];
+  final h2Path = h2Opts is Map ? (h2Opts['path']?.toString() ?? '').trim() : '';
+  final xhttpOpts = definition['xhttp-opts'];
+  final xhttpPath = xhttpOpts is Map
+      ? (xhttpOpts['path']?.toString() ?? '').trim()
+      : '';
+  final sni =
+      (definition['servername']?.toString() ??
+              definition['sni']?.toString() ??
+              '')
+          .trim()
+          .toLowerCase();
+  return [
+    type,
+    server,
+    port,
+    portRange,
+    network,
+    transport,
+    wsPath,
+    grpcSvc,
+    h2Path,
+    xhttpPath,
+    sni,
+  ].join('|');
+}
+
+bool proxyPayloadEquals(Map<String, dynamic> a, Map<String, dynamic> b) {
+  final cleanA = _normalizedMapWithoutName(a);
+  final cleanB = _normalizedMapWithoutName(b);
+  return const DeepCollectionEquality().equals(cleanA, cleanB);
+}
+
+Map<String, Object?> _normalizedMapWithoutName(Map<String, dynamic> map) {
+  final result = <String, Object?>{};
+  for (final entry in map.entries) {
+    if (entry.key == 'name' || entry.value == null) {
+      continue;
+    }
+    result[entry.key] = _normalizeValue(entry.value);
+  }
+  return result;
+}
+
+Object? _normalizeValue(Object? value) {
+  if (value is Map) {
+    return {
+      for (final entry in value.entries)
+        if (entry.value != null)
+          entry.key.toString(): _normalizeValue(entry.value),
+    };
+  }
+  if (value is List) {
+    return [for (final item in value) _normalizeValue(item)];
+  }
+  if (value is int || value is bool) {
+    return value;
+  }
+  final text = value.toString();
+  final asInt = int.tryParse(text);
+  if (asInt != null && asInt.toString() == text) {
+    return asInt;
+  }
+  return text;
+}
+
+NodePoolMergeResult mergeIntoNodePool({
+  required List<CustomProxy> existing,
+  required List<Map<String, dynamic>> incoming,
+  String? source,
+  bool reconcileSource = false,
+}) {
+  final normalizedSource = source?.trim().isEmpty == true
+      ? null
+      : source?.trim();
+  if (incoming.isEmpty && !reconcileSource) {
+    return NodePoolMergeResult(next: existing);
+  }
+
+  final retained = <CustomProxy>[];
+  final sourcePoolByEndpoint = <String, CustomProxy>{};
+  for (final item in existing) {
+    if (reconcileSource &&
+        normalizedSource != null &&
+        item.source == normalizedSource) {
+      sourcePoolByEndpoint[proxyEndpointKey(item.definition)] = item;
+    } else {
+      retained.add(item);
+    }
+  }
+
+  final next = List<CustomProxy>.from(retained);
+  final indexByEndpoint = <String, int>{
+    for (final (idx, item) in next.indexed)
+      proxyEndpointKey(item.definition): idx,
+  };
+  final takenNames = <String>{
+    ...reservedNodePoolNames,
+    for (final item in next) item.name,
+  };
+
+  var added = 0;
+  var updated = 0;
+  var skipped = 0;
+  final matchedSourceIds = <int>{};
+
+  for (final rawDef in incoming) {
+    final cleaned = _plainStringDynamicMap(rawDef);
+    final type = cleaned['type']?.toString().trim() ?? '';
+    final server = cleaned['server']?.toString().trim() ?? '';
+    if (type.isEmpty || (server.isEmpty && type != 'direct')) {
+      continue;
+    }
+    final key = proxyEndpointKey(cleaned);
+
+    if (reconcileSource && normalizedSource != null) {
+      final prior = sourcePoolByEndpoint[key];
+      if (prior != null && !matchedSourceIds.contains(prior.id)) {
+        matchedSourceIds.add(prior.id);
+        final chosenName = freeProxyName(linkProxyName(cleaned), takenNames);
+        final mergedDef = {...cleaned, 'name': chosenName};
+        final samePayload = proxyPayloadEquals(prior.definition, mergedDef);
+        next.add(
+          prior.copyWith(
+            definition: mergedDef,
+            source: normalizedSource,
+            enabled: samePayload ? prior.enabled : true,
+            failCount: samePayload ? prior.failCount : 0,
+            lastDelay: samePayload ? prior.lastDelay : null,
+          ),
+        );
+        indexByEndpoint[key] = next.length - 1;
+        if (!samePayload || prior.name != chosenName) {
+          updated++;
+        } else {
+          skipped++;
+        }
+        continue;
+      }
+    }
+
+    final existingIdx = indexByEndpoint[key];
+    if (existingIdx != null) {
+      final current = next[existingIdx];
+      final incomingRemark = cleaned['name']?.toString().trim() ?? '';
+      final keepCurrentName =
+          current.name.isNotEmpty &&
+          (incomingRemark.isEmpty ||
+              incomingRemark == '${current.server}:${current.port}');
+      final targetName = keepCurrentName
+          ? current.name
+          : (incomingRemark == current.name
+                ? current.name
+                : freeProxyName(
+                    incomingRemark,
+                    takenNames..remove(current.name),
+                  ));
+      takenNames.add(targetName);
+      final mergedDef = {...cleaned, 'name': targetName};
+      if (proxyPayloadEquals(current.definition, mergedDef) &&
+          current.enabled &&
+          (normalizedSource == null || current.source == normalizedSource)) {
+        skipped++;
+        continue;
+      }
+      next[existingIdx] = current.copyWith(
+        definition: mergedDef,
+        enabled: true,
+        failCount: 0,
+        source: normalizedSource ?? current.source,
+      );
+      updated++;
+      continue;
+    }
+
+    final uniqueName = freeProxyName(linkProxyName(cleaned), takenNames);
+    final created = CustomProxy.fromDefinition({
+      ...cleaned,
+      'name': uniqueName,
+    }, source: normalizedSource);
+    indexByEndpoint[key] = next.length;
+    next.add(created);
+    added++;
+  }
+
+  final removed = reconcileSource && normalizedSource != null
+      ? sourcePoolByEndpoint.length - matchedSourceIds.length
+      : 0;
+
+  return NodePoolMergeResult(
+    next: next,
+    added: added,
+    updated: updated,
+    skipped: skipped,
+    removed: math.max(0, removed),
+  );
+}
+
+ClassifiedNodePoolInput classifyNodePoolInput(String rawInput) {
+  final trimmed = rawInput.trim();
+  if (trimmed.isEmpty) {
+    return const ClassifiedNodePoolInput();
+  }
+
+  final expanded = _maybeDecodeBase64Bundle(trimmed);
+  if (_looksLikeWireGuardConf(expanded)) {
+    return ClassifiedNodePoolInput(decodeLines: [expanded]);
+  }
+
+  final yamlExtracted = _tryExtractYamlProxies(expanded);
+  if (yamlExtracted.isNotEmpty) {
+    return ClassifiedNodePoolInput(yamlProxies: yamlExtracted);
+  }
+
+  final decodeLines = <String>[];
+  final yamlProxies = <Map<String, dynamic>>[];
+  final subscriptionUrls = <String>[];
+
+  for (final rawLine in expanded.split('\n')) {
+    final line = rawLine.trim();
+    if (line.isEmpty || line.startsWith('#') || line.startsWith('//')) {
+      continue;
+    }
+    if (line.startsWith('{') && line.endsWith('}')) {
+      final inlineYaml = _tryExtractYamlProxies(line);
+      if (inlineYaml.isNotEmpty) {
+        yamlProxies.addAll(inlineYaml);
+        continue;
+      }
+    }
+    final schemeSep = line.indexOf('://');
+    if (schemeSep <= 0) {
+      continue;
+    }
+    final scheme = line.substring(0, schemeSep).toLowerCase();
+    if (shareLinkSchemes.contains(scheme)) {
+      decodeLines.add(line);
+      continue;
+    }
+    if (scheme == 'http' || scheme == 'https') {
+      if (_isDirectHttpProxyUri(line)) {
+        decodeLines.add(line);
+      } else if (!subscriptionUrls.contains(line)) {
+        subscriptionUrls.add(line);
+      }
+    }
+  }
+
+  return ClassifiedNodePoolInput(
+    decodeLines: decodeLines,
+    yamlProxies: yamlProxies,
+    subscriptionUrls: subscriptionUrls,
+  );
+}
+
+bool _looksLikeWireGuardConf(String text) {
+  final lower = text.toLowerCase();
+  return lower.contains('[interface]') && lower.contains('[peer]');
+}
+
+bool _isDirectHttpProxyUri(String line) {
+  final uri = Uri.tryParse(line);
+  if (uri == null || !uri.hasAuthority || !uri.hasPort) {
+    return false;
+  }
+  if (uri.userInfo.isEmpty) {
+    return false;
+  }
+  return uri.path.isEmpty || uri.path == '/';
+}
+
+String _maybeDecodeBase64Bundle(String text) {
+  if (text.contains('://') ||
+      text.contains('proxies:') ||
+      _looksLikeWireGuardConf(text) ||
+      text.startsWith('{') ||
+      text.startsWith('-')) {
+    return text;
+  }
+  final compact = text.replaceAll(RegExp(r'\s+'), '');
+  if (compact.length < 12) {
+    return text;
+  }
+  try {
+    var normalized = compact.replaceAll('-', '+').replaceAll('_', '/');
+    while (normalized.length % 4 != 0) {
+      normalized += '=';
+    }
+    final decoded = utf8.decode(base64Decode(normalized), allowMalformed: true);
+    if (decoded.contains('://') || _looksLikeWireGuardConf(decoded)) {
+      return decoded;
+    }
+  } catch (_) {}
+  return text;
+}
+
+List<Map<String, dynamic>> _tryExtractYamlProxies(String text) {
+  try {
+    final doc = loadYaml(text);
+    if (doc is YamlMap) {
+      final rawList = doc['proxies'] ?? doc['payload'];
+      if (rawList is YamlList) {
+        return _extractProxyMapsFromList(rawList);
+      }
+      if (doc['type'] != null && doc['server'] != null) {
+        return [_plainStringDynamicMap(doc)];
+      }
+    } else if (doc is YamlList) {
+      return _extractProxyMapsFromList(doc);
+    }
+  } catch (_) {}
+  return const [];
+}
+
+List<Map<String, dynamic>> _extractProxyMapsFromList(Iterable<Object?> items) {
+  final out = <Map<String, dynamic>>[];
+  for (final item in items) {
+    if (item is Map && item['type'] != null && item['server'] != null) {
+      out.add(_plainStringDynamicMap(item));
+    }
+  }
+  return out;
+}
+
+Map<String, dynamic> _plainStringDynamicMap(Map<Object?, Object?> raw) {
+  return {
+    for (final entry in raw.entries)
+      if (entry.key != null && entry.value != null)
+        entry.key.toString(): _plainYamlValue(entry.value),
+  };
+}
+
+Object? _plainYamlValue(Object? value) {
+  if (value is Map) {
+    return {
+      for (final entry in value.entries)
+        if (entry.key != null && entry.value != null)
+          entry.key.toString(): _plainYamlValue(entry.value),
+    };
+  }
+  if (value is Iterable) {
+    return [for (final item in value) _plainYamlValue(item)];
+  }
+  return value;
+}
+
+Map<String, dynamic>? parseSingleProxyYaml(String rawYaml) {
+  final trimmed = rawYaml.trim();
+  if (trimmed.isEmpty) {
+    return null;
+  }
+  final parsed = loadYaml(trimmed);
+  if (parsed is YamlList && parsed.length == 1 && parsed.first is Map) {
+    return _plainStringDynamicMap(parsed.first as Map);
+  }
+  if (parsed is Map) {
+    if (parsed['proxies'] is YamlList &&
+        (parsed['proxies'] as YamlList).length == 1 &&
+        (parsed['proxies'] as YamlList).first is Map) {
+      return _plainStringDynamicMap(
+        (parsed['proxies'] as YamlList).first as Map,
+      );
+    }
+    return _plainStringDynamicMap(parsed);
+  }
+  return null;
+}
+
+List<CustomProxy> selectFastTierProxies(
+  Iterable<CustomProxy> proxies, {
+  Map<String, int?> liveDelays = const {},
+}) {
+  final enabledList = [
+    for (final proxy in proxies)
+      if (proxy.enabled) proxy,
+  ];
+  if (enabledList.isEmpty) {
+    return const [];
+  }
+
+  final measuredAlive = <({CustomProxy proxy, int delay})>[];
+  var hasAnyMeasurement = false;
+  for (final proxy in enabledList) {
+    final delay = liveDelays.containsKey(proxy.name)
+        ? liveDelays[proxy.name]
+        : proxy.lastDelay;
+    if (delay != null) {
+      hasAnyMeasurement = true;
+      if (delay > 0) {
+        measuredAlive.add((proxy: proxy, delay: delay));
+      }
+    }
+  }
+
+  if (measuredAlive.isNotEmpty) {
+    measuredAlive.sort((a, b) => a.delay.compareTo(b.delay));
+    final minDelay = measuredAlive.first.delay;
+    final dynamicSpread = math.max(120, (minDelay * 0.8).round());
+    final cutoff = math.max(
+      minDelay + 80,
+      (minDelay + dynamicSpread).clamp(180, 450),
+    );
+    final withinCutoff = [
+      for (final entry in measuredAlive)
+        if (entry.delay <= cutoff) entry.proxy,
+    ];
+    if (withinCutoff.isNotEmpty) {
+      return withinCutoff.take(kNodePoolFastTierMax).toList();
+    }
+    return measuredAlive
+        .take(math.min(4, measuredAlive.length))
+        .map((entry) => entry.proxy)
+        .toList();
+  }
+
+  if (!hasAnyMeasurement) {
+    return enabledList.take(kNodePoolFastTierMax).toList();
+  }
+
+  final unfailed = [
+    for (final proxy in enabledList)
+      if (proxy.failCount == 0 && (proxy.lastDelay ?? 0) >= 0) proxy,
+  ];
+  if (unfailed.isNotEmpty) {
+    return unfailed.take(kNodePoolFastTierMax).toList();
+  }
+  return enabledList.take(math.min(4, enabledList.length)).toList();
+}
+
+String buildNodePoolProviderYaml(Iterable<CustomProxy> proxies) {
+  final definitions = [
+    for (final proxy in proxies)
+      if (proxy.enabled)
+        Map<String, dynamic>.from(proxy.definition)..remove('dialer-proxy'),
+  ];
+  if (definitions.isEmpty) {
+    definitions.add({'name': nodePoolFallbackProxyName, 'type': 'reject'});
+  }
+  return yaml.encode({'proxies': definitions});
+}
+
+Map<String, dynamic> nodePoolAllProviderDefinition(String path) {
+  return {
+    'type': 'file',
+    'path': path,
+    'health-check': {
+      'enable': true,
+      'url': defaultTestUrl,
+      'interval': 180,
+      'timeout': 5000,
+      'lazy': true,
+    },
+  };
+}
+
+Map<String, dynamic> nodePoolFastProviderDefinition(String path) {
+  return {
+    'type': 'file',
+    'path': path,
+    'health-check': {
+      'enable': true,
+      'url': kNodePoolFastProbeUrl,
+      'interval': 120,
+      'timeout': 1200,
+      'lazy': false,
+    },
+  };
+}
+
+List<ProxyGroup> buildNodePoolProxyGroups({required int Function() nextId}) {
+  return [
+    ProxyGroup(
+      id: nextId(),
+      name: nodePoolSelectGroup,
+      type: GroupType.Selector,
+      proxies: const [
+        nodePoolBestGroup,
+        nodePoolBalancedGroup,
+        nodePoolStripeGroup,
+        nodePoolFailoverGroup,
+        'DIRECT',
+      ],
+      use: const [kNodePoolAllProvider],
+    ),
+    ProxyGroup(
+      id: nextId(),
+      name: nodePoolBestGroup,
+      type: GroupType.URLTest,
+      use: const [kNodePoolAllProvider],
+      url: defaultTestUrl,
+      interval: 180,
+      timeout: 5000,
+      tolerance: 50,
+      maxFailedTimes: 3,
+      emptyFallback: 'REJECT',
+    ),
+    ProxyGroup(
+      id: nextId(),
+      name: nodePoolBalancedGroup,
+      type: GroupType.Fallback,
+      proxies: const [nodePoolFastHashInnerGroup, nodePoolBestGroup],
+      url: defaultTestUrl,
+      interval: 120,
+      timeout: 3000,
+      lazy: false,
+      emptyFallback: 'REJECT',
+    ),
+    ProxyGroup(
+      id: nextId(),
+      name: nodePoolStripeGroup,
+      type: GroupType.Fallback,
+      proxies: const [nodePoolFastRobinInnerGroup, nodePoolBestGroup],
+      url: defaultTestUrl,
+      interval: 120,
+      timeout: 3000,
+      lazy: false,
+      emptyFallback: 'REJECT',
+    ),
+    ProxyGroup(
+      id: nextId(),
+      name: nodePoolFailoverGroup,
+      type: GroupType.Fallback,
+      use: const [kNodePoolAllProvider],
+      url: defaultTestUrl,
+      interval: 180,
+      timeout: 5000,
+      maxFailedTimes: 2,
+      emptyFallback: 'REJECT',
+    ),
+    ProxyGroup(
+      id: nextId(),
+      name: nodePoolFastHashInnerGroup,
+      type: GroupType.LoadBalance,
+      strategy: LoadBalanceStrategy.consistentHashing,
+      use: const [kNodePoolFastProvider],
+      url: kNodePoolFastProbeUrl,
+      interval: 120,
+      timeout: 1200,
+      lazy: false,
+      hidden: true,
+      emptyFallback: 'REJECT',
+    ),
+    ProxyGroup(
+      id: nextId(),
+      name: nodePoolFastRobinInnerGroup,
+      type: GroupType.LoadBalance,
+      strategy: LoadBalanceStrategy.roundRobin,
+      use: const [kNodePoolFastProvider],
+      url: kNodePoolFastProbeUrl,
+      interval: 120,
+      timeout: 1200,
+      lazy: false,
+      hidden: true,
+      emptyFallback: 'REJECT',
+    ),
+    ProxyGroup(
+      id: nextId(),
+      name: nodePoolDirectGroup,
+      type: GroupType.Selector,
+      proxies: const ['DIRECT', nodePoolSelectGroup],
+    ),
+  ];
+}
+
+List<Rule> buildNodePoolRules({required int Function() nextId}) {
+  return [
+    for (final line in shareLinkTop500WhitelistRules)
+      Rule.parse(line, id: nextId()),
+  ];
+}
+
+ProfileOverrides buildNodePoolProfileOverrides() {
+  final applied = defaultDns.applyOverrideYaml(yaml.encode(shareLinkDnsConfig));
+  return ProfileOverrides(dns: applied.dns, dnsOverrideKeys: applied.keys);
+}
+
+BatchProbeSummary applyBatchProbeResults({
+  required List<CustomProxy> proxies,
+  required Map<int, int> resultsById,
+}) {
+  final networkHealthy = resultsById.values.any((delay) => delay > 0);
+  var aliveCount = 0;
+  var failedCount = 0;
+  var autoQuarantinedCount = 0;
+
+  final next = <CustomProxy>[];
+  for (final proxy in proxies) {
+    if (!resultsById.containsKey(proxy.id)) {
+      next.add(proxy);
+      continue;
+    }
+    final delay = resultsById[proxy.id]!;
+    if (delay > 0) {
+      aliveCount++;
+      next.add(proxy.copyWith(lastDelay: delay, failCount: 0));
+    } else {
+      failedCount++;
+      if (!networkHealthy) {
+        next.add(proxy.copyWith(lastDelay: delay));
+        continue;
+      }
+      final nextFailCount = proxy.failCount + 1;
+      final shouldQuarantine =
+          proxy.enabled && nextFailCount >= kNodePoolQuarantineFailures;
+      if (shouldQuarantine) {
+        autoQuarantinedCount++;
+      }
+      next.add(
+        proxy.copyWith(
+          lastDelay: delay,
+          failCount: nextFailCount,
+          enabled: shouldQuarantine ? false : proxy.enabled,
+        ),
+      );
+    }
+  }
+
+  return BatchProbeSummary(
+    next: next,
+    aliveCount: aliveCount,
+    failedCount: failedCount,
+    autoQuarantinedCount: autoQuarantinedCount,
+    networkHealthy: networkHealthy,
+  );
+}

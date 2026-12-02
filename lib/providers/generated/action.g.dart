@@ -40,7 +40,7 @@ final class CommonActionProvider extends $NotifierProvider<CommonAction, void> {
   }
 }
 
-String _$commonActionHash() => r'9b8a6a87a040b13983c2ca40d24145cbc7ad44dc';
+String _$commonActionHash() => r'f921357830d79628c763059037e78e1e0a3b11a3';
 
 abstract class _$CommonAction extends $Notifier<void> {
   void build();
@@ -91,7 +91,7 @@ final class SetupActionProvider extends $NotifierProvider<SetupAction, void> {
   }
 }
 
-String _$setupActionHash() => r'67c667b7b146d0cf98da50f0b0b77d75d5f5c2f2';
+String _$setupActionHash() => r'4e07f5bb1271e279e32c2ac824c11dc4ac7e963d';
 
 abstract class _$SetupAction extends $Notifier<void> {
   void build();
@@ -450,7 +450,7 @@ final class ProfilesActionProvider
   }
 }
 
-String _$profilesActionHash() => r'858cdf92276872e2a4772c4b55f4747690c2be8f';
+String _$profilesActionHash() => r'6988166055d6c94a2b7537a50f5f455939436324';
 
 abstract class _$ProfilesAction extends $Notifier<void> {
   void build();
@@ -714,6 +714,162 @@ final class GeoResourceActionProvider
 String _$geoResourceActionHash() => r'4f458c4fef46e8fd345d92fdbe0109f2a82f3c86';
 
 abstract class _$GeoResourceAction extends $Notifier<void> {
+  void build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<void, void>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<void, void>,
+              void,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+@ProviderFor(NodePoolTesting)
+final nodePoolTestingProvider = NodePoolTestingProvider._();
+
+final class NodePoolTestingProvider
+    extends $NotifierProvider<NodePoolTesting, Set<int>> {
+  NodePoolTestingProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'nodePoolTestingProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$nodePoolTestingHash();
+
+  @$internal
+  @override
+  NodePoolTesting create() => NodePoolTesting();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(Set<int> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<Set<int>>(value),
+    );
+  }
+}
+
+String _$nodePoolTestingHash() => r'e354395ac7a2de424fe06ad4e3f9141790ce482e';
+
+abstract class _$NodePoolTesting extends $Notifier<Set<int>> {
+  Set<int> build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<Set<int>, Set<int>>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<Set<int>, Set<int>>,
+              Set<int>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+@ProviderFor(NodePoolSyncing)
+final nodePoolSyncingProvider = NodePoolSyncingProvider._();
+
+final class NodePoolSyncingProvider
+    extends $NotifierProvider<NodePoolSyncing, Set<String>> {
+  NodePoolSyncingProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'nodePoolSyncingProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$nodePoolSyncingHash();
+
+  @$internal
+  @override
+  NodePoolSyncing create() => NodePoolSyncing();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(Set<String> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<Set<String>>(value),
+    );
+  }
+}
+
+String _$nodePoolSyncingHash() => r'3ae803f9b6fb207fd78a6ae10d39906f9e44a907';
+
+abstract class _$NodePoolSyncing extends $Notifier<Set<String>> {
+  Set<String> build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<Set<String>, Set<String>>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<Set<String>, Set<String>>,
+              Set<String>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+@ProviderFor(NodePoolAction)
+final nodePoolActionProvider = NodePoolActionProvider._();
+
+final class NodePoolActionProvider
+    extends $NotifierProvider<NodePoolAction, void> {
+  NodePoolActionProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'nodePoolActionProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$nodePoolActionHash();
+
+  @$internal
+  @override
+  NodePoolAction create() => NodePoolAction();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(void value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<void>(value),
+    );
+  }
+}
+
+String _$nodePoolActionHash() => r'56cf7c6886fbd9698518466f034cae5f61efc5e6';
+
+abstract class _$NodePoolAction extends $Notifier<void> {
   void build();
   @$mustCallSuper
   @override

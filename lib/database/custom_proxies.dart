@@ -14,6 +14,14 @@ class CustomProxies extends Table {
   TextColumn get emptyOptions =>
       text().map(const StringSetConverter()).nullable()();
 
+  BoolColumn get enabled => boolean().withDefault(const Constant(true))();
+
+  TextColumn get source => text().nullable()();
+
+  IntColumn get failCount => integer().withDefault(const Constant(0))();
+
+  IntColumn get lastDelay => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -71,6 +79,10 @@ extension RawCustomProxyExt on RawCustomProxy {
       emptyOptions: {
         for (final name in emptyOptions ?? const {}) ?_proxyFields[name],
       },
+      enabled: enabled,
+      source: source,
+      failCount: failCount,
+      lastDelay: lastDelay,
     );
   }
 }
@@ -82,6 +94,10 @@ extension CustomProxiesCompanionExt on CustomProxy {
       definition: definition,
       order: Value(order ?? this.order),
       emptyOptions: Value({for (final field in emptyOptions) field.name}),
+      enabled: Value(enabled),
+      source: Value(source),
+      failCount: Value(failCount),
+      lastDelay: Value(lastDelay),
     );
   }
 }

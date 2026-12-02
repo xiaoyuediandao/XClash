@@ -193,6 +193,25 @@ enum _OptionSection {
   };
 }
 
+Future<void> showCustomProxyFormSheet(
+  BuildContext context, {
+  CustomProxy? proxy,
+}) {
+  return showNestedFormSheet<CustomProxy>(
+    context: context,
+    profileId: null,
+    overrides: [
+      customProxyProvider.overrideWithBuild(
+        (_, _) =>
+            proxy ??
+            const CustomProxy(id: -1, definition: {'name': '', 'type': 'ss'}),
+      ),
+    ],
+    currentOf: (ref) => ref.read(customProxyProvider),
+    formBuilder: (_) => const _EditCustomProxyView(),
+  );
+}
+
 class CustomProxiesView extends ConsumerStatefulWidget {
   const CustomProxiesView({super.key});
 
@@ -202,6 +221,7 @@ class CustomProxiesView extends ConsumerStatefulWidget {
 
 class _CustomProxiesViewState extends ConsumerState<CustomProxiesView> {
   late final ClashProvidersAction _providersAction;
+  late final NodePoolAction _nodePoolAction;
   final _seenNames = <String>{};
   List<CustomProxy>? _opened;
   List<CustomProxy>? _latest;
@@ -213,6 +233,7 @@ class _CustomProxiesViewState extends ConsumerState<CustomProxiesView> {
   void initState() {
     super.initState();
     _providersAction = ref.read(clashProvidersActionProvider.notifier);
+    _nodePoolAction = ref.read(nodePoolActionProvider.notifier);
     ref.listenManual(customProxiesProvider, (_, next) {
       final proxies = next.value;
       if (proxies == null) {
@@ -228,6 +249,7 @@ class _CustomProxiesViewState extends ConsumerState<CustomProxiesView> {
   void dispose() {
     if (!customProxiesEquality.equals(_applied(_opened), _applied(_latest))) {
       unawaited(_providersAction.applyIfProxiesNamed(_seenNames));
+      unawaited(_nodePoolAction.syncPoolProviders(proxiesOverride: _latest));
     }
     super.dispose();
   }
@@ -372,19 +394,7 @@ class _CustomProxiesViewState extends ConsumerState<CustomProxiesView> {
   }
 
   void _handleAddOrUpdate({CustomProxy? proxy}) {
-    showNestedFormSheet<CustomProxy>(
-      context: context,
-      profileId: null,
-      overrides: [
-        customProxyProvider.overrideWithBuild(
-          (_, _) =>
-              proxy ??
-              const CustomProxy(id: -1, definition: {'name': '', 'type': 'ss'}),
-        ),
-      ],
-      currentOf: (ref) => ref.read(customProxyProvider),
-      formBuilder: (_) => const _EditCustomProxyView(),
-    );
+    unawaited(showCustomProxyFormSheet(context, proxy: proxy));
   }
 
   Widget _buildNode(

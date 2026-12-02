@@ -1,6 +1,11 @@
 package core
 
 import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
 	"fmt"
 	"os"
@@ -287,4 +292,241 @@ func TestShadowrocketBase64SubscriptionFileConvertsAndValidates(t *testing.T) {
 	if issues := handleValidateProxies(ProxiesParams{Proxies: proxies}); len(issues) != 0 {
 		t.Fatalf("handleValidateProxies issues: %v", issues)
 	}
+}
+
+func TestExtendedMultiProtocolDecodersAndWireGuardConf(t *testing.T) {
+	wgPriv := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x11}, 32))
+	wgPub := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0x22}, 32))
+
+	ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ecPrivDER, err := x509.MarshalECPrivateKey(ecKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ecPubDER, err := x509.MarshalPKIXPublicKey(&ecKey.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	masquePrivURLSafe := base64.RawURLEncoding.EncodeToString(ecPrivDER)
+	masquePubURLSafe := base64.RawURLEncoding.EncodeToString(ecPubDER)
+
+	cases := []struct {
+		name string
+		link string
+		want map[string]string
+	}{
+		{
+			name: "wireguard uri with amnezia options and reserved",
+			link: "wireguard://" + urlQueryEscape(wgPriv) + "@wg.example.com:51820?publickey=" + urlQueryEscape(wgPub) +
+				"&address=10.0.0.2/32,fd00::2/128&mtu=1420&reserved=1,2,3&keepalive=25&jc=4&jmin=40&jmax=70#WG-Node",
+			want: map[string]string{
+				"name":                   "WG-Node",
+				"type":                   "wireguard",
+				"server":                 "wg.example.com",
+				"port":                   "51820",
+				"ip":                     "10.0.0.2/32",
+				"ipv6":                   "fd00::2/128",
+				"mtu":                    "1420",
+				"persistent-keepalive":   "25",
+				"reserved":               "[1 2 3]",
+				"amnezia-wg-option.jc":   "4",
+				"amnezia-wg-option.jmin": "40",
+				"amnezia-wg-option.jmax": "70",
+			},
+		},
+		{
+			name: "shadowrocket wg scheme with query privateKey",
+			link: "wg://wg2.example.com:51820?privateKey=" + urlQueryEscape(wgPriv) +
+				"&publicKey=" + urlQueryEscape(wgPub) + "&ip=10.8.0.2&dns=1.1.1.1&remarks=SR-WG",
+			want: map[string]string{
+				"name":               "SR-WG",
+				"type":               "wireguard",
+				"ip":                 "10.8.0.2",
+				"dns":                "[1.1.1.1]",
+				"remote-dns-resolve": "true",
+			},
+		},
+		{
+			name: "snell v4 tls obfs",
+			link: "snell://snell-secret-psk@snell.example.com:6160?version=4&obfs=tls&obfs-host=bing.com&reuse=1#Snell-4",
+			want: map[string]string{
+				"name":           "Snell-4",
+				"type":           "snell",
+				"server":         "snell.example.com",
+				"port":           "6160",
+				"psk":            "snell-secret-psk",
+				"version":        "4",
+				"reuse":          "true",
+				"obfs-opts.mode": "tls",
+				"obfs-opts.host": "bing.com",
+			},
+		},
+		{
+			name: "ssh password auth",
+			link: "ssh://root:ssh-pass@ssh.example.com:2222#SSH-Box",
+			want: map[string]string{
+				"name":     "SSH-Box",
+				"type":     "ssh",
+				"server":   "ssh.example.com",
+				"port":     "2222",
+				"username": "root",
+				"password": "ssh-pass",
+			},
+		},
+		{
+			name: "mieru single endpoint uri",
+			link: "mieru://muser:mpass@mieru.example.com:2999?transport=tcp&multiplexing=MULTIPLEXING_HIGH#Mieru-TCP",
+			want: map[string]string{
+				"name":         "Mieru-TCP",
+				"type":         "mieru",
+				"server":       "mieru.example.com",
+				"port":         "2999",
+				"transport":    "TCP",
+				"username":     "muser",
+				"password":     "mpass",
+				"multiplexing": "MULTIPLEXING_HIGH",
+			},
+		},
+		{
+			name: "sudoku http-mask ws",
+			link: "sudoku://sudoku-master-key@sudoku.example.com:8443?aead=chacha20-poly1305&table-type=prefer_ascii&http-mask=1&http-mask-mode=ws&http-mask-tls=1&host=cdn.example.com&multiplex=on#Sudoku-WS",
+			want: map[string]string{
+				"name":           "Sudoku-WS",
+				"type":           "sudoku",
+				"server":         "sudoku.example.com",
+				"port":           "8443",
+				"key":            "sudoku-master-key",
+				"aead-method":    "chacha20-poly1305",
+				"table-type":     "prefer_ascii",
+				"http-mask":      "true",
+				"http-mask-mode": "ws",
+				"http-mask-tls":  "true",
+				"http-mask-host": "cdn.example.com",
+				"multiplex":      "on",
+			},
+		},
+		{
+			name: "gost-relay tls mux",
+			link: "relay://guser:gpass@relay.example.com:8443?tls=1&mux=1&sni=relay.example.com&insecure=1#Gost-Relay",
+			want: map[string]string{
+				"name":             "Gost-Relay",
+				"type":             "gost-relay",
+				"server":           "relay.example.com",
+				"port":             "8443",
+				"username":         "guser",
+				"password":         "gpass",
+				"tls":              "true",
+				"mux":              "true",
+				"sni":              "relay.example.com",
+				"skip-cert-verify": "true",
+			},
+		},
+		{
+			name: "trusttunnel quic bbr",
+			link: "trusttunnel://ttuser:ttpass@tt.example.com:443?sni=tt.example.com&quic=1&alpn=h3&cc=bbr#TrustTunnel-Node",
+			want: map[string]string{
+				"name":                  "TrustTunnel-Node",
+				"type":                  "trusttunnel",
+				"server":                "tt.example.com",
+				"port":                  "443",
+				"username":              "ttuser",
+				"password":              "ttpass",
+				"quic":                  "true",
+				"congestion-controller": "bbr",
+			},
+		},
+		{
+			name: "masque urlsafe base64 keys normalized",
+			link: "masque://" + masquePrivURLSafe + "@162.159.198.1:443?public-key=" + masquePubURLSafe +
+				"&ip=172.16.0.2/32&sni=engage.cloudflareclient.com&mtu=1280#WARP-MASQUE",
+			want: map[string]string{
+				"name":   "WARP-MASQUE",
+				"type":   "masque",
+				"server": "162.159.198.1",
+				"port":   "443",
+				"ip":     "172.16.0.2/32",
+				"mtu":    "1280",
+			},
+		},
+		{
+			name: "shadowquic zero-rtt",
+			link: "shadowquic://squser:sqpass@sq.example.com:443?sni=sq.example.com&zero-rtt=1&udp-over-stream=1&cc=bbr#ShadowQUIC-Node",
+			want: map[string]string{
+				"name":                  "ShadowQUIC-Node",
+				"type":                  "shadowquic",
+				"server":                "sq.example.com",
+				"port":                  "443",
+				"username":              "squser",
+				"password":              "sqpass",
+				"zero-rtt":              "true",
+				"udp-over-stream":       "true",
+				"congestion-controller": "bbr",
+			},
+		},
+		{
+			name: "ss with shadowrocket shadow-tls json",
+			link: "ss://" + srBase64("2022-blake3-aes-128-gcm:AAAAAAAAAAAAAAAAAAAAAA==@ss.example.com:443") +
+				"?shadow-tls=" + srBase64(`{"version":"3","password":"stls-pw","host":"cloud.example.com"}`) + "#SS-ShadowTLS",
+			want: map[string]string{
+				"name":                 "SS-ShadowTLS",
+				"type":                 "ss",
+				"plugin":               "shadow-tls",
+				"plugin-opts.host":     "cloud.example.com",
+				"plugin-opts.password": "stls-pw",
+				"plugin-opts.version":  "3",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			decoded := handleDecodeShareLinks(LinesParams{Lines: []string{tc.link}})
+			if len(decoded) != 1 || len(decoded[0]) != 1 {
+				t.Fatalf("handleDecodeShareLinks(%q) = %v", tc.link, decoded)
+			}
+			proxy := decoded[0][0]
+			for path, want := range tc.want {
+				if got := fmt.Sprint(lookupField(proxy, path)); got != want {
+					t.Errorf("%s = %q, want %q (proxy=%v)", path, got, want, proxy)
+				}
+			}
+			if issues := handleValidateProxies(ProxiesParams{Proxies: []map[string]any{proxy}}); len(issues) != 0 {
+				t.Fatalf("handleValidateProxies reported issues: %v (proxy=%v)", issues, proxy)
+			}
+		})
+	}
+
+	wgConf := strings.Join([]string{
+		"# Name = WG-Conf-Tunnel",
+		"[Interface]",
+		"PrivateKey = " + wgPriv,
+		"Address = 10.66.66.2/32, fd42:42:42::2/128",
+		"DNS = 1.1.1.1, 8.8.8.8",
+		"MTU = 1400",
+		"Jc = 3",
+		"[Peer]",
+		"PublicKey = " + wgPub,
+		"Endpoint = wg-conf.example.com:51820",
+		"AllowedIPs = 0.0.0.0/0, ::/0",
+		"PersistentKeepalive = 25",
+	}, "\n")
+
+	confDecoded := handleDecodeShareLinks(LinesParams{Lines: []string{wgConf}})
+	if len(confDecoded) != 1 || len(confDecoded[0]) != 1 {
+		t.Fatalf("wgConf decode = %v", confDecoded)
+	}
+	confProxy := confDecoded[0][0]
+	if confProxy["name"] != "WG-Conf-Tunnel" || confProxy["type"] != "wireguard" || confProxy["mtu"] != 1400 {
+		t.Fatalf("unexpected wgConf proxy: %v", confProxy)
+	}
+	if issues := handleValidateProxies(ProxiesParams{Proxies: []map[string]any{confProxy}}); len(issues) != 0 {
+		t.Fatalf("wgConf handleValidateProxies issues: %v", issues)
+	}
+}
+
+func urlQueryEscape(s string) string {
+	return strings.NewReplacer("+", "%2B", "/", "%2F", "=", "%3D").Replace(s)
 }

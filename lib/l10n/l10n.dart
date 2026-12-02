@@ -7529,6 +7529,228 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Conditions on one field match any of them, on different fields all.'**
   String get httpConditionTip;
+
+  /// No description provided for @nodePool.
+  ///
+  /// In en, this message translates to:
+  /// **'Node pool'**
+  String get nodePool;
+
+  /// No description provided for @nodePoolDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Append multi-protocol nodes, auto-accelerate fast nodes, and retire dead ones'**
+  String get nodePoolDesc;
+
+  /// No description provided for @nodePoolMasterProfileLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Unified Node Pool'**
+  String get nodePoolMasterProfileLabel;
+
+  /// No description provided for @addToNodePool.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to node pool'**
+  String get addToNodePool;
+
+  /// No description provided for @addToNodePoolDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Append share links, subscriptions, WireGuard configs, or Clash YAML into the unified pool'**
+  String get addToNodePoolDesc;
+
+  /// No description provided for @nodePoolInputHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste share links (vless://, hy2://, wg://, tuic://, anytls://, ss://...), subscription URLs, Base64 bundles, WireGuard .conf, or Clash YAML'**
+  String get nodePoolInputHint;
+
+  /// No description provided for @nodePoolImportFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Import file (.conf / .yaml / .txt)'**
+  String get nodePoolImportFile;
+
+  /// No description provided for @nodePoolPasteClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste from clipboard'**
+  String get nodePoolPasteClipboard;
+
+  /// No description provided for @nodePoolMergeSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Added {added}, updated {updated}, skipped {skipped} duplicate'**
+  String nodePoolMergeSummary(Object added, Object updated, Object skipped);
+
+  /// No description provided for @nodePoolSyncSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced subscription: +{added}, ~{updated}, -{removed}'**
+  String nodePoolSyncSummary(Object added, Object updated, Object removed);
+
+  /// No description provided for @nodePoolSummaryCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'{enabled} active · {fast} fast-tier · {quarantined} quarantined'**
+  String nodePoolSummaryCounts(Object enabled, Object fast, Object quarantined);
+
+  /// No description provided for @nodePoolFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get nodePoolFilterAll;
+
+  /// No description provided for @nodePoolFilterActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get nodePoolFilterActive;
+
+  /// No description provided for @nodePoolFilterFast.
+  ///
+  /// In en, this message translates to:
+  /// **'Fast tier'**
+  String get nodePoolFilterFast;
+
+  /// No description provided for @nodePoolFilterQuarantined.
+  ///
+  /// In en, this message translates to:
+  /// **'Quarantined'**
+  String get nodePoolFilterQuarantined;
+
+  /// No description provided for @nodePoolFastBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'FAST'**
+  String get nodePoolFastBadge;
+
+  /// No description provided for @nodePoolQuarantinedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Quarantined'**
+  String get nodePoolQuarantinedBadge;
+
+  /// No description provided for @nodePoolManualSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual'**
+  String get nodePoolManualSource;
+
+  /// No description provided for @nodePoolTestAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Test pool'**
+  String get nodePoolTestAll;
+
+  /// No description provided for @nodePoolTesting.
+  ///
+  /// In en, this message translates to:
+  /// **'Testing…'**
+  String get nodePoolTesting;
+
+  /// No description provided for @nodePoolTestDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Alive {alive}, failed {failed}, auto-quarantined {quarantined}'**
+  String nodePoolTestDone(Object alive, Object failed, Object quarantined);
+
+  /// No description provided for @nodePoolCleanDead.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean dead nodes'**
+  String get nodePoolCleanDead;
+
+  /// No description provided for @nodePoolCleanDeadAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {count} failed or quarantined nodes from the pool?'**
+  String nodePoolCleanDeadAsk(Object count);
+
+  /// No description provided for @nodePoolDisableDead.
+  ///
+  /// In en, this message translates to:
+  /// **'Quarantine failed'**
+  String get nodePoolDisableDead;
+
+  /// No description provided for @nodePoolNoDeadNodes.
+  ///
+  /// In en, this message translates to:
+  /// **'No failed or quarantined nodes to clean'**
+  String get nodePoolNoDeadNodes;
+
+  /// No description provided for @nodePoolSubscriptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscriptions'**
+  String get nodePoolSubscriptions;
+
+  /// No description provided for @nodePoolSyncAllSubscriptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync all'**
+  String get nodePoolSyncAllSubscriptions;
+
+  /// No description provided for @nodePoolRemoveSubscriptionAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove subscription {source} and delete its {count} nodes from the pool?'**
+  String nodePoolRemoveSubscriptionAsk(Object source, Object count);
+
+  /// No description provided for @nodePoolActivateProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Use node pool'**
+  String get nodePoolActivateProfile;
+
+  /// No description provided for @nodePoolActiveTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get nodePoolActiveTag;
+
+  /// No description provided for @nodePoolEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Node pool is empty'**
+  String get nodePoolEmptyTitle;
+
+  /// No description provided for @nodePoolEmptyTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Add to node pool to append VLESS, VMess, Hysteria2, TUIC, AnyTLS, WireGuard, Shadowsocks, Trojan, Snell, SSH, Mieru, Masque, or subscription links.'**
+  String get nodePoolEmptyTip;
+
+  /// No description provided for @nodePoolEditYaml.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit YAML'**
+  String get nodePoolEditYaml;
+
+  /// No description provided for @nodePoolNewYamlNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Add YAML node'**
+  String get nodePoolNewYamlNode;
+
+  /// No description provided for @nodePoolYamlInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid single proxy mapping with name, type, server, and port'**
+  String get nodePoolYamlInvalid;
+
+  /// No description provided for @nodePoolStrategiesTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Strategies: Smart Best · Balanced Concurrent · Stripe Concurrent · Auto Failover'**
+  String get nodePoolStrategiesTip;
+
+  /// No description provided for @nodePoolConsecutiveFailures.
+  ///
+  /// In en, this message translates to:
+  /// **'{count}× timeout'**
+  String nodePoolConsecutiveFailures(Object count);
 }
 
 class _AppLocalizationsDelegate
