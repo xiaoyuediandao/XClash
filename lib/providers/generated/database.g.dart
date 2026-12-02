@@ -119,7 +119,7 @@ final class ProfilesProvider
   }
 }
 
-String _$profilesHash() => r'0f7e5be5f04f855ed2ad3dc969e95b82eed7c2a5';
+String _$profilesHash() => r'938f413a21480b1e6469e39c1874e4f808c61b69';
 
 abstract class _$Profiles extends $Notifier<List<Profile>> {
   List<Profile> build();
@@ -644,7 +644,7 @@ final class CustomProxiesProvider
   CustomProxies create() => CustomProxies();
 }
 
-String _$customProxiesHash() => r'0bdcc748c64b67914741a6db78536296cadd9f84';
+String _$customProxiesHash() => r'411e5072107e935affdb123fb5f0af5a3c3a9a64';
 
 abstract class _$CustomProxies extends $StreamNotifier<List<CustomProxy>> {
   Stream<List<CustomProxy>> build();

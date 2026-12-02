@@ -28,13 +28,14 @@ Future<void> _persistOptimistically<T>(
   T next,
   T Function() read,
   void Function(T value) write,
-  FutureOr<void> Function() action,
-) async {
+  FutureOr<void> Function() action, {
+  bool Function()? mounted,
+}) async {
   write(next);
   try {
     await action();
   } catch (e, s) {
-    if (identical(read(), next)) {
+    if ((mounted?.call() ?? true) && identical(read(), next)) {
       write(previous);
     }
     Error.throwWithStackTrace(e, s);
@@ -128,15 +129,19 @@ mixin OptimisticMixin<T> on AsyncNotifierMixin<T> {
   }
 
   Future<void> optimisticAsync(T next, FutureOr<void> Function() action) {
-    return _writes.track(
-      () => _persistOptimistically(
-        value,
-        next,
-        () => value,
-        (v) => value = v,
-        action,
-      ),
-    );
+    final link = ref.keepAlive();
+    return _writes
+        .track(
+          () => _persistOptimistically(
+            value,
+            next,
+            () => value,
+            (v) => value = v,
+            action,
+            mounted: () => ref.mounted,
+          ),
+        )
+        .whenComplete(link.close);
   }
 }
 
@@ -311,6 +316,89 @@ class Profiles extends _$Profiles {
       state.where((e) => e.id != id).toList(),
       () => _serial(() => database.deleteProfile(id)),
     );
+  }
+
+  Future<Profile> createCustomAtomic(
+    Profile profile, {
+    required List<ProxyGroup> groups,
+    required List<Rule> rules,
+  }) async {
+    late Profile created;
+    await _writes.track(
+      () => _serial(() async {
+        final newProfile = labeled(profile);
+        final groupOrders = indexing.generateNKeys(groups.length);
+        final orderedGroups = [
+          for (final (index, group) in groups.indexed)
+            group.copyWith(profileId: newProfile.id, order: groupOrders[index]),
+        ];
+        await database.transaction(() async {
+          await database.profiles.put(newProfile.toCompanion());
+          await database.batch((b) {
+            database.proxyGroupsDao.setProfileGroupsWithBatch(
+              newProfile.id,
+              b,
+              orderedGroups,
+            );
+            database.rulesDao.setProfileRulesWithBatch(newProfile.id, b, rules);
+          });
+        });
+        final next = [...state];
+        next.insert(
+          lowerBound(next, newProfile, compare: ProfilesDao.compare),
+          newProfile,
+        );
+        state = next;
+        created = newProfile;
+      }),
+    );
+    return created;
+  }
+
+  Future<Profile> repairCustomAtomic(
+    Profile target, {
+    required List<ProxyGroup> groups,
+    required List<Rule> rules,
+    Iterable<int> deleteIds = const [],
+  }) async {
+    final removedIds = deleteIds.toSet()..remove(target.id);
+    late Profile result;
+    await _writes.track(
+      () => _serial(() async {
+        final remaining = [
+          for (final item in state)
+            if (!removedIds.contains(item.id)) item,
+        ];
+        final repaired = remaining.optimizeLabel(target);
+        final groupOrders = indexing.generateNKeys(groups.length);
+        final orderedGroups = [
+          for (final (index, group) in groups.indexed)
+            group.copyWith(profileId: repaired.id, order: groupOrders[index]),
+        ];
+        await database.transaction(() async {
+          for (final id in removedIds) {
+            await database.deleteProfile(id);
+          }
+          await database.profiles.put(repaired.toCompanion());
+          await database.batch((b) {
+            database.proxyGroupsDao.setProfileGroupsWithBatch(
+              repaired.id,
+              b,
+              orderedGroups,
+            );
+            database.rulesDao.setProfileRulesWithBatch(repaired.id, b, rules);
+          });
+        });
+        state = remaining.any((item) => item.id == repaired.id)
+            ? remaining.copyAndPut(repaired, (item) => item.id == repaired.id)
+            : ([...remaining]..insert(
+                lowerBound(remaining, repaired, compare: ProfilesDao.compare),
+                repaired,
+              ));
+        result = repaired;
+      }),
+    );
+    return result;
   }
 
   void updateProfile(int profileId, Profile Function(Profile profile) builder) {
@@ -1059,23 +1147,34 @@ class CustomProxies extends _$CustomProxies
 
   /// Upserts the kept rows, since a deleted one takes its dialers with it.
   void setAll(List<CustomProxy> proxies) {
+    unawaited(setAllAsync(proxies).catchError(_reportOptimisticFailure));
+  }
+
+  /// Persists [proxies] atomically against the database's live row set so
+  /// callers that have not watched this provider still delete dropped rows.
+  Future<void> setAllAsync(List<CustomProxy> proxies) {
     final orders = indexing.generateNKeys(proxies.length);
     final next = [
       for (final (index, proxy) in proxies.indexed)
         proxy.copyWith(order: orders[index]),
     ];
     final ids = {for (final proxy in next) proxy.id};
-    final removed = {
-      for (final proxy in value)
-        if (!ids.contains(proxy.id)) proxy.id,
-    };
-    optimistic(
+    return optimisticAsync(
       next,
       () => database.transaction(() async {
-        await database.batch(
-          (b) => database.customProxiesDao.putAllWithBatch(b, next),
-        );
-        await database.customProxiesDao.delAll(removed);
+        final stored = await database.customProxiesDao.query().get();
+        final removed = {
+          for (final proxy in stored)
+            if (!ids.contains(proxy.id)) proxy.id,
+        };
+        if (next.isNotEmpty) {
+          await database.batch(
+            (b) => database.customProxiesDao.putAllWithBatch(b, next),
+          );
+        }
+        if (removed.isNotEmpty) {
+          await database.customProxiesDao.delAll(removed);
+        }
       }),
     );
   }

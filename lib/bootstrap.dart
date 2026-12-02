@@ -135,6 +135,16 @@ class Bootstrap {
       getLocaleForString(config.appSettingProps.locale) ??
           WidgetsBinding.instance.platformDispatcher.locale,
     );
+    try {
+      await container
+          .read(nodePoolActionProvider.notifier)
+          .repairCorruptedMasterPoolProfiles();
+    } catch (error) {
+      commonPrint.log(
+        'Node pool repair skipped: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+    }
     await window?.init(version, config.windowProps);
     if (system.isAndroid) {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

@@ -84,6 +84,7 @@ class _NodePoolViewState extends ConsumerState<NodePoolView> {
   var _query = SearchQuery('');
   var _filter = _NodePoolFilter.all;
   var _selected = <int>{};
+  var _activating = false;
 
   void _handleSearch(String query) {
     setState(() {
@@ -104,13 +105,24 @@ class _NodePoolViewState extends ConsumerState<NodePoolView> {
   }
 
   Future<void> _handleActivatePoolProfile() async {
+    if (_activating) {
+      return;
+    }
+    setState(() {
+      _activating = true;
+    });
     try {
       await ref
           .read(nodePoolActionProvider.notifier)
           .ensureMasterPoolProfile(activate: true);
-      await ref.read(nodePoolActionProvider.notifier).syncPoolProviders();
     } catch (error) {
       await dialogs.showAlert(message: TextSpan(text: compactError(error)));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _activating = false;
+        });
+      }
     }
   }
 
@@ -142,10 +154,7 @@ class _NodePoolViewState extends ConsumerState<NodePoolView> {
     if (!identical(before, after) && after != null && after.isNotEmpty) {
       await ref
           .read(nodePoolActionProvider.notifier)
-          .ensureMasterPoolProfile(activate: false);
-      await ref
-          .read(nodePoolActionProvider.notifier)
-          .syncPoolProviders(proxiesOverride: after);
+          .ensureMasterPoolProfile(activate: false, proxiesOverride: after);
     }
   }
 
@@ -161,10 +170,7 @@ class _NodePoolViewState extends ConsumerState<NodePoolView> {
       content: initial,
       schema: EditorSchema.proxy,
       invalidMessage: l.nodePoolYamlInvalid,
-      apply: (content) async {
-        await action.ensureMasterPoolProfile(activate: false);
-        await action.saveYamlNode(content, previous: proxy);
-      },
+      apply: (content) => action.saveYamlNode(content, previous: proxy),
     );
   }
 
@@ -576,6 +582,7 @@ class _NodePoolViewState extends ConsumerState<NodePoolView> {
                         fastCount: fastIds.length,
                         quarantinedCount: quarantinedCount,
                         isPoolProfileActive: isPoolProfileActive,
+                        isActivating: _activating,
                         isTestingAny: isTestingAny,
                         onActivateProfile: _handleActivatePoolProfile,
                         onAddNodes: () => showAddToNodePoolDialog(context, ref),
@@ -714,6 +721,7 @@ class _NodePoolSummaryCard extends StatelessWidget {
   final int fastCount;
   final int quarantinedCount;
   final bool isPoolProfileActive;
+  final bool isActivating;
   final bool isTestingAny;
   final VoidCallback onActivateProfile;
   final VoidCallback onAddNodes;
@@ -725,6 +733,7 @@ class _NodePoolSummaryCard extends StatelessWidget {
     required this.fastCount,
     required this.quarantinedCount,
     required this.isPoolProfileActive,
+    required this.isActivating,
     required this.isTestingAny,
     required this.onActivateProfile,
     required this.onAddNodes,
@@ -766,7 +775,7 @@ class _NodePoolSummaryCard extends StatelessWidget {
                     size: TonalButtonSize.compact,
                     glyph: AppGlyphs.checkCircle,
                     label: l.nodePoolActivateProfile,
-                    onPressed: onActivateProfile,
+                    onPressed: isActivating ? null : onActivateProfile,
                   ),
               ],
             ),

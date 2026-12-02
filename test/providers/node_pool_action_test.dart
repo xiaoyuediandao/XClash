@@ -1,9 +1,13 @@
-import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/interface.dart';
+import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -11,60 +15,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:riverpod/riverpod.dart';
 
-import '../helpers/test_profiles.dart';
+import '../helpers/app_paths.dart';
 
 class _MockCore extends Mock implements CoreHandlerInterface {}
-
-class _MemoryCustomProxies extends CustomProxies {
-  final List<CustomProxy> initial;
-
-  _MemoryCustomProxies([this.initial = const []]);
-
-  @override
-  Stream<List<CustomProxy>> build() => Stream.value(initial);
-
-  @override
-  void optimistic(List<CustomProxy> next, FutureOr<void> Function() action) {
-    value = next;
-  }
-}
-
-class _MemoryProxyGroups extends ProxyGroups {
-  static final Map<int, List<ProxyGroup>> store = {};
-
-  @override
-  Stream<List<ProxyGroup>> build(int profileId) =>
-      Stream.value(store[profileId] ?? const []);
-
-  @override
-  void optimistic(List<ProxyGroup> next, FutureOr<void> Function() action) {
-    expect(ref.read(profilesProvider).getProfile(profileId), isNotNull);
-    store[profileId] = next;
-    value = next;
-  }
-}
-
-class _MemoryProfileRules extends ProfileRules {
-  static final Map<int, List<Rule>> store = {};
-
-  @override
-  Stream<List<Rule>> build(int profileId) =>
-      Stream.value(store[profileId] ?? const []);
-
-  @override
-  void optimistic(List<Rule> next, FutureOr<void> Function() action) {
-    expect(ref.read(profilesProvider).getProfile(profileId), isNotNull);
-    store[profileId] = next;
-    value = next;
-  }
-}
-
-class _RecordingProfilesAction extends ProfilesAction {
-  @override
-  void putProfile(Profile profile) {
-    ref.read(profilesProvider.notifier).put(profile);
-  }
-}
 
 class _NoopProviders extends Providers {
   int synced = 0;
@@ -84,10 +37,25 @@ class _NoopProxiesAction extends ProxiesAction {
   }
 }
 
+class _RecordingSetupAction extends SetupAction {
+  int applyCount = 0;
+
+  @override
+  Future<bool> applyProfile({
+    bool silence = false,
+    bool force = false,
+    Future<void> Function()? preloadInvoke,
+  }) async {
+    applyCount++;
+    return true;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     registerFallbackValue(
       const TestDelayParams(
         proxyName: 'x',
@@ -97,25 +65,47 @@ void main() {
     );
   });
 
-  setUp(() {
-    _MemoryProxyGroups.store.clear();
-    _MemoryProfileRules.store.clear();
-  });
+  Future<
+    ({
+      ProviderContainer container,
+      _MockCore core,
+      Database db,
+      List<(String, String)> writtenFiles,
+      _NoopProviders providersNotifier,
+      _NoopProxiesAction proxiesAction,
+      _RecordingSetupAction setupAction,
+    })
+  >
+  buildRealDatabaseHarness({
+    List<CustomProxy> initialProxies = const [],
+  }) async {
+    final tempDir = await Directory.systemTemp.createTemp('node_pool_db_');
+    await useAppPaths(tempDir);
+    final previousDb = database;
+    final db = Database(NativeDatabase.memory());
+    database = db;
+    addTearDown(() async {
+      database = previousDb;
+      await db.close();
+      if (tempDir.existsSync()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
 
-  ({
-    ProviderContainer container,
-    _MockCore core,
-    List<(String, String)> writtenFiles,
-    _NoopProviders providersNotifier,
-    _NoopProxiesAction proxiesAction,
-  })
-  buildTestHarness({List<CustomProxy> initialProxies = const []}) {
+    if (initialProxies.isNotEmpty) {
+      await db.batch(
+        (b) => db.customProxiesDao.putAllWithBatch(b, initialProxies),
+      );
+    }
+
     final core = _MockCore();
     final writtenFiles = <(String, String)>[];
     final providersNotifier = _NoopProviders();
     final proxiesAction = _NoopProxiesAction();
+    final setupAction = _RecordingSetupAction();
 
     when(() => core.validateProxies(any())).thenAnswer((_) async => const {});
+    when(() => core.clearEffect(any())).thenAnswer((_) async {});
     when(
       () => core.sideLoadExternalProvider(
         providerName: any(named: 'providerName'),
@@ -126,23 +116,13 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
-        profilesProvider.overrideWith(() => TestProfiles()),
-        profilesActionProvider.overrideWith(() => _RecordingProfilesAction()),
-        customProxiesProvider.overrideWith(
-          () => _MemoryCustomProxies(initialProxies),
-        ),
-        customGroupNamesProvider.overrideWith(
-          (_) => Stream.value(const <String>{}),
-        ),
-        proxyGroupsProvider.overrideWith2((_) => _MemoryProxyGroups()),
-        profileRulesProvider.overrideWith2((_) => _MemoryProfileRules()),
         providersProvider.overrideWith(() => providersNotifier),
         proxiesActionProvider.overrideWith(() => proxiesAction),
+        setupActionProvider.overrideWith(() => setupAction),
       ],
     );
     addTearDown(container.dispose);
 
-    container.listen(customProxiesProvider, (_, _) {}, fireImmediately: true);
     container
         .read(nodePoolActionProvider.notifier)
         .debugPoolWriter = (allYaml, fastYaml) async {
@@ -152,22 +132,26 @@ void main() {
     return (
       container: container,
       core: core,
+      db: db,
       writtenFiles: writtenFiles,
       providersNotifier: providersNotifier,
       proxiesAction: proxiesAction,
+      setupAction: setupAction,
     );
   }
 
   test(
-    'appendInput creates Master Pool Profile, merges nodes, and hot-swaps providers when connected',
+    'appendInput persists profile, groups, and rules atomically with foreign keys on and without pre-watched autoDispose providers',
     () async {
       final (
         :container,
         :core,
+        :db,
         :writtenFiles,
         :providersNotifier,
         :proxiesAction,
-      ) = buildTestHarness();
+        setupAction: _,
+      ) = await buildRealDatabaseHarness();
       container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
 
       when(() => core.decodeShareLinks(any())).thenAnswer(
@@ -193,27 +177,25 @@ void main() {
         ],
       );
 
-      int? filesWrittenWhenActivated;
-      container.listen(currentProfileIdProvider, (_, next) {
-        if (next != null) {
-          filesWrittenWhenActivated = writtenFiles.length;
-        }
-      });
-
       final action = container.read(nodePoolActionProvider.notifier);
       final res = await action.appendInput(
         'vless://a@sg.example.com:443#SG\nhy2://pw@jp.example.com:8443#JP',
       );
 
       expect(res.added, 2);
-      expect(filesWrittenWhenActivated, 1);
-      expect(writtenFiles.single.$1, contains('SG-VLESS'));
       expect(container.read(profilesProvider), hasLength(1));
       final poolProfile = container.read(profilesProvider).single;
       expect(container.read(currentProfileIdProvider), poolProfile.id);
-      expect(writtenFiles, hasLength(1));
-      expect(providersNotifier.synced, 1);
-      expect(proxiesAction.updated, 1);
+
+      final storedGroups = await db.proxyGroupsDao.query(poolProfile.id).get();
+      final storedRules = await db.rulesDao
+          .queryProfileRules(poolProfile.id)
+          .get();
+      final storedProxies = await db.customProxiesDao.query().get();
+      expect(storedGroups, hasLength(6));
+      expect(storedRules, hasLength(shareLinkTop500WhitelistRules.length));
+      expect(storedProxies, hasLength(2));
+      expect(writtenFiles.single.$1, contains('SG-VLESS'));
 
       final second = await action.appendBytes(
         Uint8List.fromList(
@@ -231,20 +213,134 @@ void main() {
       );
       expect(second.added, 1);
       expect(container.read(profilesProvider), hasLength(1));
-      expect(container.read(customProxiesProvider).value, hasLength(3));
+      expect(await db.customProxiesDao.query().get(), hasLength(3));
+      expect(providersNotifier.synced, 1);
+      expect(proxiesAction.updated, 1);
     },
   );
 
   test(
-    'saveYamlNode, setNodeEnabled, setNodesEnabled, removeSubscriptionSource, and deleteNodes update pool',
+    'repairCorruptedMasterPoolProfiles merges empty shell duplicates and restores groups and rules',
     () async {
       final (
         :container,
         core: _,
+        :db,
         :writtenFiles,
         providersNotifier: _,
         proxiesAction: _,
-      ) = buildTestHarness();
+        :setupAction,
+      ) = await buildRealDatabaseHarness(
+        initialProxies: const [
+          CustomProxy(
+            id: 501,
+            definition: {
+              'name': 'HK-VLESS',
+              'type': 'vless',
+              'server': 'hk.example.com',
+              'port': 443,
+              'uuid': '00000000-0000-0000-0000-000000000001',
+            },
+          ),
+        ],
+      );
+
+      final shell0 = Profile.custom(label: '聚合节点池');
+      final shell1 = Profile.custom(label: '聚合节点池(1)');
+      final shell4 = Profile.custom(label: '聚合节点池(4)');
+      final unrelatedCustom = Profile.custom(label: 'My Own Empty');
+      for (final p in [shell0, shell1, shell4, unrelatedCustom]) {
+        await db.profiles.put(p.toCompanion());
+      }
+      container.read(profilesProvider.notifier).reorder([
+        shell0,
+        shell1,
+        shell4,
+        unrelatedCustom,
+      ]);
+      container.read(currentProfileIdProvider.notifier).value = shell4.id;
+      container.read(initProvider.notifier).value = true;
+      container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+
+      final action = container.read(nodePoolActionProvider.notifier);
+      final repairedId = await action.repairCorruptedMasterPoolProfiles();
+
+      expect(repairedId, shell4.id);
+      final remaining = container.read(profilesProvider);
+      expect(
+        remaining.map((p) => p.id),
+        unorderedEquals([shell4.id, unrelatedCustom.id]),
+      );
+      expect(
+        remaining.firstWhere((p) => p.id == shell4.id).label,
+        currentAppLocalizations.nodePoolMasterProfileLabel,
+      );
+      expect(await db.proxyGroupsDao.query(shell4.id).get(), hasLength(6));
+      expect(
+        await db.rulesDao.queryProfileRules(shell4.id).get(),
+        hasLength(shareLinkTop500WhitelistRules.length),
+      );
+      expect(writtenFiles.single.$1, contains('HK-VLESS'));
+      expect(setupAction.applyCount, 1);
+    },
+  );
+
+  test(
+    'syncPoolProviders falls back to full applyProfile when sideLoad fails',
+    () async {
+      final (
+        :container,
+        :core,
+        db: _,
+        writtenFiles: _,
+        :providersNotifier,
+        :proxiesAction,
+        :setupAction,
+      ) = await buildRealDatabaseHarness(
+        initialProxies: const [
+          CustomProxy(
+            id: 601,
+            definition: {
+              'name': 'JP-1',
+              'type': 'trojan',
+              'server': 'jp.example.com',
+              'port': 443,
+              'password': 'pw',
+            },
+          ),
+        ],
+      );
+      final action = container.read(nodePoolActionProvider.notifier);
+      await action.ensureMasterPoolProfile();
+
+      container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+      when(
+        () => core.sideLoadExternalProvider(
+          providerName: any(named: 'providerName'),
+          data: any(named: 'data'),
+        ),
+      ).thenThrow(Exception('provider_not_found'));
+
+      await action.syncPoolProviders();
+
+      expect(setupAction.applyCount, 1);
+      expect(providersNotifier.synced, 0);
+      expect(proxiesAction.updated, 0);
+    },
+  );
+
+  test(
+    'saveYamlNode, setNodeEnabled, setNodesEnabled, removeSubscriptionSource, and deleteNodes persist without pre-watching customProxiesProvider',
+    () async {
+      final (
+        :container,
+        core: _,
+        :db,
+        :writtenFiles,
+        providersNotifier: _,
+        proxiesAction: _,
+        setupAction: _,
+      ) = await buildRealDatabaseHarness();
       final action = container.read(nodePoolActionProvider.notifier);
       await action.ensureMasterPoolProfile();
 
@@ -256,21 +352,15 @@ void main() {
         'psk: secret\n'
         'version: 5\n',
       );
-      final created = container.read(customProxiesProvider).value!.single;
+      final created = (await db.customProxiesDao.query().get()).single;
       expect(created.name, 'Raw-Snell');
       expect(created.type, 'snell');
 
       await action.setNodeEnabled(created.id, false);
-      expect(
-        container.read(customProxiesProvider).value!.single.enabled,
-        isFalse,
-      );
+      expect((await db.customProxiesDao.query().get()).single.enabled, isFalse);
 
       await action.setNodesEnabled([created.id], true);
-      expect(
-        container.read(customProxiesProvider).value!.single.enabled,
-        isTrue,
-      );
+      expect((await db.customProxiesDao.query().get()).single.enabled, isTrue);
 
       await action.saveYamlNode(
         'name: Raw-Snell-v4\n'
@@ -282,7 +372,7 @@ void main() {
         previous: created,
       );
       expect(
-        container.read(customProxiesProvider).value!.single.name,
+        (await db.customProxiesDao.query().get()).single.name,
         'Raw-Snell-v4',
       );
 
@@ -292,7 +382,7 @@ void main() {
       );
 
       await action.deleteNodes([created.id]);
-      expect(container.read(customProxiesProvider).value, isEmpty);
+      expect(await db.customProxiesDao.query().get(), isEmpty);
       expect(writtenFiles, isNotEmpty);
 
       const subNode = CustomProxy(
@@ -307,9 +397,11 @@ void main() {
           'password': 'pw',
         },
       );
-      container.read(customProxiesProvider.notifier).setAll([subNode]);
+      await container.read(customProxiesProvider.notifier).setAllAsync([
+        subNode,
+      ]);
       await action.removeSubscriptionSource('https://sub.example.com/list');
-      expect(container.read(customProxiesProvider).value, isEmpty);
+      expect(await db.customProxiesDao.query().get(), isEmpty);
     },
   );
 
@@ -341,10 +433,12 @@ void main() {
       final (
         :container,
         :core,
+        :db,
         writtenFiles: _,
         providersNotifier: _,
         proxiesAction: _,
-      ) = buildTestHarness(
+        setupAction: _,
+      ) = await buildRealDatabaseHarness(
         initialProxies: const [deadCandidate, fastCandidate],
       );
       final action = container.read(nodePoolActionProvider.notifier);
@@ -372,9 +466,9 @@ void main() {
       expect(summary.failedCount, 1);
       expect(summary.autoQuarantinedCount, 1);
 
-      final updated = container.read(customProxiesProvider).value!;
-      expect(updated.first.enabled, isFalse);
-      expect(updated.last.lastDelay, 38);
+      final updated = await db.customProxiesDao.query().get();
+      expect(updated.firstWhere((p) => p.id == 11).enabled, isFalse);
+      expect(updated.firstWhere((p) => p.id == 12).lastDelay, 38);
       expect(container.read(nodePoolTestingProvider), isEmpty);
     },
   );

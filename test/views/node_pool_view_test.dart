@@ -1,8 +1,11 @@
-import 'dart:async';
+import 'dart:io';
 
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/interface.dart';
+import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
@@ -16,67 +19,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../helpers/app_paths.dart';
 import '../helpers/host_scaffold.dart';
 import '../helpers/test_app.dart';
-import '../helpers/test_profiles.dart';
 
 class _MockCore extends Mock implements CoreHandlerInterface {}
 
-class _MemoryCustomProxies extends CustomProxies {
-  final List<CustomProxy> initial;
-
-  _MemoryCustomProxies([this.initial = const []]);
-
-  @override
-  Stream<List<CustomProxy>> build() => Stream.value(initial);
-
-  @override
-  void optimistic(List<CustomProxy> next, FutureOr<void> Function() action) {
-    value = next;
-  }
-}
-
-class _MemoryProxyGroups extends ProxyGroups {
-  final Map<int, List<ProxyGroup>> store;
-
-  _MemoryProxyGroups(this.store);
-
-  @override
-  Stream<List<ProxyGroup>> build(int profileId) =>
-      Stream.value(store[profileId] ?? const []);
-
-  @override
-  void optimistic(List<ProxyGroup> next, FutureOr<void> Function() action) {
-    store[profileId] = next;
-    value = next;
-  }
-}
-
-class _MemoryProfileRules extends ProfileRules {
-  final Map<int, List<Rule>> store;
-
-  _MemoryProfileRules(this.store);
-
-  @override
-  Stream<List<Rule>> build(int profileId) =>
-      Stream.value(store[profileId] ?? const []);
-
-  @override
-  void optimistic(List<Rule> next, FutureOr<void> Function() action) {
-    store[profileId] = next;
-    value = next;
-  }
-}
-
-class _RecordingProfilesAction extends ProfilesAction {
-  @override
-  void putProfile(Profile profile) {
-    ref.read(profilesProvider.notifier).put(profile);
-  }
-}
-
 void main() {
-  setUpAll(() {
+  late Directory tempDir;
+  late Database db;
+  late Database previousDb;
+
+  setUpAll(() async {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     registerFallbackValue(
       const TestDelayParams(
         proxyName: 'x',
@@ -84,9 +39,29 @@ void main() {
         timeout: 5000,
       ),
     );
+    tempDir = Directory.systemTemp.createTempSync('node_pool_view_');
+    await useAppPaths(tempDir);
   });
 
-  Future<({ProviderContainer container, _MockCore core})> pumpPoolView(
+  tearDownAll(() {
+    if (tempDir.existsSync()) {
+      tempDir.deleteSync(recursive: true);
+    }
+  });
+
+  setUp(() {
+    previousDb = database;
+    db = Database(NativeDatabase.memory());
+    database = db;
+  });
+
+  tearDown(() async {
+    database = previousDb;
+    await db.close();
+  });
+
+  Future<({ProviderContainer container, _MockCore core, Database db})>
+  pumpPoolView(
     WidgetTester tester, {
     List<CustomProxy> proxies = const [],
   }) async {
@@ -96,29 +71,22 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    if (proxies.isNotEmpty) {
+      await db.batch((b) => db.customProxiesDao.putAllWithBatch(b, proxies));
+    }
+
     final core = _MockCore();
     when(() => core.validateProxies(any())).thenAnswer((_) async => const {});
-    final groupStore = <int, List<ProxyGroup>>{};
-    final ruleStore = <int, List<Rule>>{};
+    when(() => core.clearEffect(any())).thenAnswer((_) async {});
 
     final container = ProviderContainer(
       overrides: [
         coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
-        profilesProvider.overrideWith(() => TestProfiles()),
-        profilesActionProvider.overrideWith(() => _RecordingProfilesAction()),
-        customProxiesProvider.overrideWith(() => _MemoryCustomProxies(proxies)),
-        proxyGroupsProvider.overrideWith2(
-          (_) => _MemoryProxyGroups(groupStore),
-        ),
-        profileRulesProvider.overrideWith2(
-          (_) => _MemoryProfileRules(ruleStore),
-        ),
       ],
     );
     addTearDown(container.dispose);
     globalState.container = container;
     container.read(viewSizeProvider.notifier).update((_) => size);
-    container.listen(customProxiesProvider, (_, _) {}, fireImmediately: true);
     container.read(nodePoolActionProvider.notifier).debugPoolWriter =
         (_, _) async {};
 
@@ -130,13 +98,13 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    return (container: container, core: core);
+    return (container: container, core: core, db: db);
   }
 
   testWidgets(
     'empty pool renders empty status and appends share links via dialog',
     (tester) async {
-      final (:container, :core) = await pumpPoolView(tester);
+      final (:container, :core, :db) = await pumpPoolView(tester);
       final l = currentAppLocalizations;
 
       expect(find.text(l.nodePoolEmptyTitle), findsOneWidget);
@@ -165,7 +133,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('SG-Node'), findsOneWidget);
-      expect(container.read(customProxiesProvider).value, hasLength(1));
+      expect(await db.customProxiesDao.query().get(), hasLength(1));
+      expect(container.read(profilesProvider), hasLength(1));
 
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -200,7 +169,7 @@ void main() {
         },
       );
 
-      final (:container, core: _) = await pumpPoolView(
+      final (container: _, core: _, :db) = await pumpPoolView(
         tester,
         proxies: const [fastNode, deadNode],
       );
@@ -234,7 +203,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        container.read(customProxiesProvider).value!.single.name,
+        (await db.customProxiesDao.query().get()).single.name,
         'Tokyo-Fast',
       );
 

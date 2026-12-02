@@ -627,3 +627,276 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 		t.Errorf("provider proxies = %d, want 2", got)
 	}
 }
+
+func TestNodePoolMasterConfigParsesSideLoadsAndRoutesCleanly(t *testing.T) {
+	home := t.TempDir()
+	previous := constant.Path.HomeDir()
+	constant.SetHomeDir(home)
+	t.Cleanup(func() { constant.SetHomeDir(previous) })
+
+	assetsDir, err := filepath.Abs(filepath.Join("..", "assets", "data"))
+	if err != nil {
+		t.Fatalf("resolve assets/data: %v", err)
+	}
+	for _, asset := range []string{"GEOIP.metadb", "GEOSITE.dat"} {
+		if err := os.Symlink(filepath.Join(assetsDir, asset), filepath.Join(home, asset)); err != nil {
+			t.Fatalf("symlink %s: %v", asset, err)
+		}
+	}
+
+	dartSrc, err := os.ReadFile(filepath.Join("..", "lib", "common", "share_link_profile.dart"))
+	if err != nil {
+		t.Fatalf("read share_link_profile.dart: %v", err)
+	}
+	const marker = "_shareLinkTop500WhitelistRules = ["
+	idx := strings.Index(string(dartSrc), marker)
+	if idx < 0 {
+		t.Fatalf("missing %s in share_link_profile.dart", marker)
+	}
+	rulePattern := regexp.MustCompile(`(?m)^\s*'([^']+)',\s*$`)
+	matches := rulePattern.FindAllStringSubmatch(string(dartSrc)[idx+len(marker):], -1)
+	rules := make([]string, 0, len(matches))
+	for _, m := range matches {
+		rules = append(rules, strings.ReplaceAll(m[1], `\x2d`, "-"))
+	}
+
+	poolDir := filepath.Join(home, "node_pool")
+	if err := os.MkdirAll(poolDir, 0o755); err != nil {
+		t.Fatalf("mkdir node_pool: %v", err)
+	}
+	allPath := filepath.Join(poolDir, "pool_all.yaml")
+	fastPath := filepath.Join(poolDir, "pool_fast.yaml")
+	initialNodes := map[string]any{
+		"proxies": []map[string]any{
+			{
+				"name":    "HK-VLESS",
+				"type":    "vless",
+				"server":  "hk.example.test",
+				"port":    443,
+				"uuid":    "00000000-0000-4000-8000-000000000001",
+				"network": "tcp",
+				"tls":     true,
+				"udp":     true,
+			},
+			{
+				"name":     "SG-HY2",
+				"type":     "hysteria2",
+				"server":   "sg.example.test",
+				"port":     8443,
+				"password": "secret",
+			},
+		},
+	}
+	initialBytes, err := yaml.Marshal(initialNodes)
+	if err != nil {
+		t.Fatalf("marshal initial pool: %v", err)
+	}
+	for _, p := range []string{allPath, fastPath} {
+		if err := os.WriteFile(p, initialBytes, 0o600); err != nil {
+			t.Fatalf("write %s: %v", p, err)
+		}
+	}
+
+	doc := map[string]any{
+		"mode": "rule",
+		"dns": map[string]any{
+			"enable":             true,
+			"ipv6":               false,
+			"respect-rules":      true,
+			"enhanced-mode":      "fake-ip",
+			"fake-ip-range":      "198.18.0.1/16",
+			"default-nameserver": []string{"223.5.5.5", "119.29.29.29"},
+			"proxy-server-nameserver": []string{
+				"https://doh.pub/dns-query",
+				"https://dns.alidns.com/dns-query",
+			},
+			"direct-nameserver": []string{
+				"https://doh.pub/dns-query",
+				"https://dns.alidns.com/dns-query",
+			},
+			"nameserver-policy": map[string]any{
+				"geosite:gfw,geolocation-!cn": []string{
+					"https://1.1.1.1/dns-query",
+					"https://8.8.8.8/dns-query",
+				},
+			},
+			"nameserver": []string{
+				"https://doh.pub/dns-query",
+				"https://dns.alidns.com/dns-query",
+			},
+			"fallback": []string{
+				"https://1.1.1.1/dns-query",
+				"https://8.8.8.8/dns-query",
+			},
+			"fallback-lazy-query": true,
+		},
+		"proxy-providers": map[string]any{
+			"xclash-pool-all": map[string]any{
+				"type": "file",
+				"path": allPath,
+				"health-check": map[string]any{
+					"enable":   true,
+					"url":      "https://www.gstatic.com/generate_204",
+					"interval": 180,
+					"timeout":  5000,
+					"lazy":     true,
+				},
+			},
+			"xclash-pool-fast": map[string]any{
+				"type": "file",
+				"path": fastPath,
+				"health-check": map[string]any{
+					"enable":   true,
+					"url":      "https://www.gstatic.com/generate_204",
+					"interval": 180,
+					"timeout":  3000,
+					"lazy":     true,
+				},
+			},
+		},
+		"proxy-groups": []map[string]any{
+			{
+				"name":    "🚀 节点选择",
+				"type":    "select",
+				"proxies": []string{"⚡ 智能最优", "🌐 均衡并发", "⚡ 极速并发", "🛡️ 故障切换", "DIRECT"},
+				"use":     []string{"xclash-pool-all"},
+			},
+			{
+				"name":             "⚡ 智能最优",
+				"type":             "url-test",
+				"use":              []string{"xclash-pool-all"},
+				"url":              "https://www.gstatic.com/generate_204",
+				"interval":         180,
+				"timeout":          5000,
+				"tolerance":        50,
+				"max-failed-times": 3,
+				"empty-fallback":   "REJECT",
+			},
+			{
+				"name":           "🌐 均衡并发",
+				"type":           "load-balance",
+				"strategy":       "consistent-hashing",
+				"use":            []string{"xclash-pool-fast"},
+				"url":            "https://www.gstatic.com/generate_204",
+				"interval":       180,
+				"timeout":        3000,
+				"lazy":           true,
+				"empty-fallback": "REJECT",
+			},
+			{
+				"name":           "⚡ 极速并发",
+				"type":           "load-balance",
+				"strategy":       "round-robin",
+				"use":            []string{"xclash-pool-fast"},
+				"url":            "https://www.gstatic.com/generate_204",
+				"interval":       180,
+				"timeout":        3000,
+				"lazy":           true,
+				"empty-fallback": "REJECT",
+			},
+			{
+				"name":             "🛡️ 故障切换",
+				"type":             "fallback",
+				"use":              []string{"xclash-pool-all"},
+				"url":              "https://www.gstatic.com/generate_204",
+				"interval":         180,
+				"timeout":          5000,
+				"max-failed-times": 2,
+				"empty-fallback":   "REJECT",
+			},
+			{
+				"name":    "🎯 全球直连",
+				"type":    "select",
+				"proxies": []string{"DIRECT", "🚀 节点选择"},
+			},
+		},
+		"rules": rules,
+	}
+	encoded, err := yaml.Marshal(doc)
+	if err != nil {
+		t.Fatalf("marshal master pool config: %v", err)
+	}
+	if err := os.WriteFile(runningConfigPath(), encoded, 0o600); err != nil {
+		t.Fatalf("write config.yaml: %v", err)
+	}
+
+	cfg, err := loadConfig(runningConfigPath())
+	if err != nil {
+		t.Fatalf("loadConfig failed: %v", err)
+	}
+	for _, name := range []string{"🚀 节点选择", "⚡ 智能最优", "🌐 均衡并发", "⚡ 极速并发", "🛡️ 故障切换", "🎯 全球直连"} {
+		if cfg.Proxies[name] == nil {
+			t.Fatalf("missing proxy group %q in parsed config", name)
+		}
+	}
+	if got := cfg.Proxies["🚀 节点选择"].Adapter().(interface{ Now() string }).Now(); got != "⚡ 智能最优" {
+		t.Errorf("🚀 节点选择 default = %q, want ⚡ 智能最优", got)
+	}
+	if err := cfg.Providers["xclash-pool-all"].Initial(); err != nil {
+		t.Fatalf("initial xclash-pool-all: %v", err)
+	}
+	t.Cleanup(func() {
+		if closer, ok := cfg.Providers["xclash-pool-all"].(interface{ Close() error }); ok {
+			_ = closer.Close()
+		}
+	})
+	if err := cfg.Providers["xclash-pool-fast"].Initial(); err != nil {
+		t.Fatalf("initial xclash-pool-fast: %v", err)
+	}
+	t.Cleanup(func() {
+		if closer, ok := cfg.Providers["xclash-pool-fast"].(interface{ Close() error }); ok {
+			_ = closer.Close()
+		}
+	})
+
+	if got := len(cfg.Providers["xclash-pool-all"].Proxies()); got != 2 {
+		t.Fatalf("xclash-pool-all count = %d, want 2", got)
+	}
+	for _, tc := range []struct {
+		host       string
+		resolvedIP string
+		want       string
+	}{
+		{host: "www.baidu.com", resolvedIP: "110.242.68.66", want: "🎯 全球直连"},
+		{host: "openai.com", resolvedIP: "59.111.160.195", want: "🚀 节点选择"},
+		{host: "www.google.com", resolvedIP: "59.111.160.195", want: "🚀 节点选择"},
+	} {
+		md := &constant.Metadata{Host: tc.host, DstPort: 443}
+		helper := constant.RuleMatchHelper{
+			ResolveIP: func() {
+				if !md.DstIP.IsValid() {
+					md.DstIP = netip.MustParseAddr(tc.resolvedIP)
+				}
+			},
+		}
+		got := "DIRECT"
+		for _, rule := range cfg.Rules {
+			if matched, adapter := rule.Match(md, helper); matched {
+				got = adapter
+				break
+			}
+		}
+		if got != tc.want {
+			t.Errorf("match(%q) = %q, want %q", tc.host, got, tc.want)
+		}
+	}
+	updatedNodes := map[string]any{
+		"proxies": append(initialNodes["proxies"].([]map[string]any), map[string]any{
+			"name":     "JP-TROJAN",
+			"type":     "trojan",
+			"server":   "jp.example.test",
+			"port":     443,
+			"password": "pw",
+		}),
+	}
+	updatedBytes, err := yaml.Marshal(updatedNodes)
+	if err != nil {
+		t.Fatalf("marshal updated pool: %v", err)
+	}
+	if err := sideUpdateExternalProvider(cfg.Providers["xclash-pool-all"], updatedBytes); err != nil {
+		t.Fatalf("sideUpdate xclash-pool-all: %v", err)
+	}
+	if got := len(cfg.Providers["xclash-pool-all"].Proxies()); got != 3 {
+		t.Fatalf("xclash-pool-all after sideUpdate = %d, want 3", got)
+	}
+}

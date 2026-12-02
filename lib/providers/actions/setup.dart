@@ -713,7 +713,13 @@ class SetupAction extends _$SetupAction {
     }
     if (usedProxyProviders.contains(kNodePoolFastProvider)) {
       final fastPath = await appPath.nodePoolFastPath;
-      final fastProxies = selectFastTierProxies(setupState.appProxies);
+      final testUrl = ref.read(patchClashConfigProvider).testUrl;
+      final liveDelays =
+          ref.read(delayDataSourceProvider)[testUrl] ?? const <String, int?>{};
+      final fastProxies = selectFastTierProxies(
+        setupState.appProxies,
+        liveDelays: liveDelays,
+      );
       await File(
         fastPath,
       ).safeWriteAsString(buildNodePoolProviderYaml(fastProxies));

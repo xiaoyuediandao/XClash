@@ -20,12 +20,9 @@ const nodePoolBestGroup = '⚡ 智能最优';
 const nodePoolBalancedGroup = '🌐 均衡并发';
 const nodePoolStripeGroup = '⚡ 极速并发';
 const nodePoolFailoverGroup = '🛡️ 故障切换';
-const nodePoolFastHashInnerGroup = '_🌐 快池哈希';
-const nodePoolFastRobinInnerGroup = '_⚡ 快池轮询';
 
 const nodePoolFallbackProxyName = 'POOL-EMPTY-FALLBACK';
 
-const kNodePoolFastProbeUrl = 'https://cp.cloudflare.com/generate_204';
 const kNodePoolFastTierMax = 12;
 const kNodePoolQuarantineFailures = 3;
 
@@ -35,10 +32,31 @@ const reservedNodePoolNames = {
   nodePoolBalancedGroup,
   nodePoolStripeGroup,
   nodePoolFailoverGroup,
-  nodePoolFastHashInnerGroup,
-  nodePoolFastRobinInnerGroup,
   nodePoolFallbackProxyName,
 };
+
+const _knownNodePoolMasterLabels = {
+  '聚合节点池',
+  'Unified Node Pool',
+  '統合ノードプール',
+  '통합 노드 풀',
+  'Pool de nodos unificado',
+  'Pool de nœuds unifié',
+  'Единый пул узлов',
+};
+
+final _duplicateLabelSuffix = RegExp(r'\s*\(\d+\)$');
+
+bool isNodePoolMasterLabel(String label, {String? extraLabel}) {
+  final base = label.trim().replaceFirst(_duplicateLabelSuffix, '').trim();
+  if (base.isEmpty) {
+    return false;
+  }
+  if (extraLabel != null && base == extraLabel.trim()) {
+    return true;
+  }
+  return _knownNodePoolMasterLabels.contains(base);
+}
 
 class NodePoolMergeResult {
   const NodePoolMergeResult({
@@ -567,10 +585,10 @@ Map<String, dynamic> nodePoolFastProviderDefinition(String path) {
     'path': path,
     'health-check': {
       'enable': true,
-      'url': kNodePoolFastProbeUrl,
-      'interval': 120,
-      'timeout': 1200,
-      'lazy': false,
+      'url': defaultTestUrl,
+      'interval': 180,
+      'timeout': 3000,
+      'lazy': true,
     },
   };
 }
@@ -605,23 +623,25 @@ List<ProxyGroup> buildNodePoolProxyGroups({required int Function() nextId}) {
     ProxyGroup(
       id: nextId(),
       name: nodePoolBalancedGroup,
-      type: GroupType.Fallback,
-      proxies: const [nodePoolFastHashInnerGroup, nodePoolBestGroup],
+      type: GroupType.LoadBalance,
+      strategy: LoadBalanceStrategy.consistentHashing,
+      use: const [kNodePoolFastProvider],
       url: defaultTestUrl,
-      interval: 120,
+      interval: 180,
       timeout: 3000,
-      lazy: false,
+      lazy: true,
       emptyFallback: 'REJECT',
     ),
     ProxyGroup(
       id: nextId(),
       name: nodePoolStripeGroup,
-      type: GroupType.Fallback,
-      proxies: const [nodePoolFastRobinInnerGroup, nodePoolBestGroup],
+      type: GroupType.LoadBalance,
+      strategy: LoadBalanceStrategy.roundRobin,
+      use: const [kNodePoolFastProvider],
       url: defaultTestUrl,
-      interval: 120,
+      interval: 180,
       timeout: 3000,
-      lazy: false,
+      lazy: true,
       emptyFallback: 'REJECT',
     ),
     ProxyGroup(
@@ -633,32 +653,6 @@ List<ProxyGroup> buildNodePoolProxyGroups({required int Function() nextId}) {
       interval: 180,
       timeout: 5000,
       maxFailedTimes: 2,
-      emptyFallback: 'REJECT',
-    ),
-    ProxyGroup(
-      id: nextId(),
-      name: nodePoolFastHashInnerGroup,
-      type: GroupType.LoadBalance,
-      strategy: LoadBalanceStrategy.consistentHashing,
-      use: const [kNodePoolFastProvider],
-      url: kNodePoolFastProbeUrl,
-      interval: 120,
-      timeout: 1200,
-      lazy: false,
-      hidden: true,
-      emptyFallback: 'REJECT',
-    ),
-    ProxyGroup(
-      id: nextId(),
-      name: nodePoolFastRobinInnerGroup,
-      type: GroupType.LoadBalance,
-      strategy: LoadBalanceStrategy.roundRobin,
-      use: const [kNodePoolFastProvider],
-      url: kNodePoolFastProbeUrl,
-      interval: 120,
-      timeout: 1200,
-      lazy: false,
-      hidden: true,
       emptyFallback: 'REJECT',
     ),
     ProxyGroup(

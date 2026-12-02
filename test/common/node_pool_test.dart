@@ -261,26 +261,38 @@ proxies:
       () {
         var seq = 100;
         final groups = buildNodePoolProxyGroups(nextId: () => seq++);
-        expect(groups, hasLength(8));
+        expect(groups, hasLength(6));
         final byName = {for (final g in groups) g.name: g};
         expect(byName[nodePoolSelectGroup]?.type, GroupType.Selector);
+        expect(byName[nodePoolSelectGroup]?.proxies, [
+          nodePoolBestGroup,
+          nodePoolBalancedGroup,
+          nodePoolStripeGroup,
+          nodePoolFailoverGroup,
+          'DIRECT',
+        ]);
+        expect(byName[nodePoolSelectGroup]?.use, [kNodePoolAllProvider]);
         expect(byName[nodePoolBestGroup]?.type, GroupType.URLTest);
+        expect(byName[nodePoolBalancedGroup]?.type, GroupType.LoadBalance);
         expect(
-          byName[nodePoolFastHashInnerGroup]?.strategy,
+          byName[nodePoolBalancedGroup]?.strategy,
           LoadBalanceStrategy.consistentHashing,
         );
+        expect(byName[nodePoolBalancedGroup]?.use, [kNodePoolFastProvider]);
+        expect(byName[nodePoolStripeGroup]?.type, GroupType.LoadBalance);
         expect(
-          byName[nodePoolFastRobinInnerGroup]?.strategy,
+          byName[nodePoolStripeGroup]?.strategy,
           LoadBalanceStrategy.roundRobin,
         );
-        expect(byName[nodePoolBalancedGroup]?.proxies, [
-          nodePoolFastHashInnerGroup,
-          nodePoolBestGroup,
-        ]);
+        expect(byName[nodePoolStripeGroup]?.use, [kNodePoolFastProvider]);
+        expect(byName[nodePoolFailoverGroup]?.type, GroupType.Fallback);
         expect(byName[nodePoolBestGroup]?.emptyFallback, 'REJECT');
+        expect(byName[nodePoolBalancedGroup]?.emptyFallback, 'REJECT');
+        expect(byName[nodePoolStripeGroup]?.emptyFallback, 'REJECT');
         expect(byName[nodePoolFailoverGroup]?.emptyFallback, 'REJECT');
-        expect(byName[nodePoolFastHashInnerGroup]?.emptyFallback, 'REJECT');
-        expect(byName[nodePoolFastRobinInnerGroup]?.emptyFallback, 'REJECT');
+        expect(isNodePoolMasterLabel('聚合节点池(4)'), isTrue);
+        expect(isNodePoolMasterLabel('Unified Node Pool (2)'), isTrue);
+        expect(isNodePoolMasterLabel('My Custom Profile'), isFalse);
 
         final rules = buildNodePoolRules(nextId: () => seq++);
         expect(rules.last.ruleAction, RuleAction.MATCH);

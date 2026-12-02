@@ -58,6 +58,7 @@ class NodePoolAction extends _$NodePoolAction {
   CoreController get _core => ref.read(coreHandlerProvider);
 
   final TaskPool _probePool = TaskPool(maxConcurrentDelayTests);
+  final SerialTaskScheduler _masterPoolScheduler = SerialTaskScheduler();
 
   @visibleForTesting
   Future<void> Function(String allYaml, String fastYaml)? debugPoolWriter;
@@ -70,69 +71,185 @@ class NodePoolAction extends _$NodePoolAction {
         await database.customProxiesDao.query().get();
   }
 
+  Future<void> _persistProxies(List<CustomProxy> next) {
+    return ref.read(customProxiesProvider.notifier).setAllAsync(next);
+  }
+
+  Future<List<ProxyGroup>> _groupsOf(int profileId) async {
+    final cached = ref.read(proxyGroupsProvider(profileId)).value;
+    if (cached != null && cached.isNotEmpty) {
+      return cached;
+    }
+    return database.proxyGroupsDao.query(profileId).get();
+  }
+
+  bool _usesNodePool(List<ProxyGroup> groups) {
+    return groups.any(
+      (group) => group.use?.any(nodePoolProviderNames.contains) ?? false,
+    );
+  }
+
   Future<int?> findMasterPoolProfileId() async {
     for (final profile in ref.read(profilesProvider)) {
       if (profile.type != ProfileType.custom) {
         continue;
       }
-      final groups =
-          ref.read(proxyGroupsProvider(profile.id)).value ??
-          await database.proxyGroupsDao.query(profile.id).get();
-      final usesPool = groups.any(
-        (group) => group.use?.any(nodePoolProviderNames.contains) ?? false,
-      );
-      if (usesPool) {
+      if (_usesNodePool(await _groupsOf(profile.id))) {
         return profile.id;
       }
     }
     return null;
   }
 
+  Future<int?> repairCorruptedMasterPoolProfiles({
+    List<CustomProxy>? proxiesOverride,
+  }) {
+    return _masterPoolScheduler.run(
+      () => _repairCorruptedMasterPoolProfilesLocked(
+        proxiesOverride: proxiesOverride,
+      ),
+    );
+  }
+
+  Future<int?> _repairCorruptedMasterPoolProfilesLocked({
+    List<CustomProxy>? proxiesOverride,
+  }) async {
+    final masterLabel = currentAppLocalizations.nodePoolMasterProfileLabel;
+    final profiles = ref.read(profilesProvider);
+    final healthyIds = <int>[];
+    final corruptedShells = <Profile>[];
+
+    for (final profile in profiles) {
+      if (profile.type != ProfileType.custom) {
+        continue;
+      }
+      final groups = await database.proxyGroupsDao.query(profile.id).get();
+      if (_usesNodePool(groups)) {
+        healthyIds.add(profile.id);
+        continue;
+      }
+      if (groups.isEmpty &&
+          isNodePoolMasterLabel(profile.label, extraLabel: masterLabel)) {
+        final ruleCount = await database.rulesDao
+            .profileRulesCount(profile.id)
+            .getSingle();
+        if (ruleCount == 0) {
+          corruptedShells.add(profile);
+        }
+      }
+    }
+
+    if (corruptedShells.isEmpty) {
+      return healthyIds.firstOrNull;
+    }
+
+    final currentId = ref.read(currentProfileIdProvider);
+    if (healthyIds.isNotEmpty) {
+      final keeperId = healthyIds.first;
+      final removedIds = {for (final shell in corruptedShells) shell.id};
+      if (currentId != null && removedIds.contains(currentId)) {
+        ref.read(currentProfileIdProvider.notifier).value = keeperId;
+      }
+      for (final shell in corruptedShells) {
+        await ref.read(profilesProvider.notifier).del(shell.id);
+        await ref.read(profilesActionProvider.notifier).clearEffect(shell.id);
+      }
+      return keeperId;
+    }
+
+    final proxies = proxiesOverride ?? await _currentProxies();
+    final selectedShell = corruptedShells.getProfile(currentId);
+    if (proxies.isEmpty && selectedShell == null) {
+      for (final shell in corruptedShells) {
+        await ref.read(profilesProvider.notifier).del(shell.id);
+        await ref.read(profilesActionProvider.notifier).clearEffect(shell.id);
+      }
+      return null;
+    }
+
+    final target = selectedShell ?? corruptedShells.first;
+    final deleteIds = [
+      for (final shell in corruptedShells)
+        if (shell.id != target.id) shell.id,
+    ];
+    final repaired = target.copyWith(
+      label: masterLabel,
+      overrides: buildNodePoolProfileOverrides(),
+      selectedMap: {
+        ...target.selectedMap,
+        nodePoolSelectGroup:
+            target.selectedMap[nodePoolSelectGroup] ?? nodePoolBestGroup,
+      },
+    );
+    final groups = buildNodePoolProxyGroups(nextId: () => snowflake.id);
+    final rules = buildNodePoolRules(nextId: () => snowflake.id);
+    await ref
+        .read(profilesProvider.notifier)
+        .repairCustomAtomic(
+          repaired,
+          groups: groups,
+          rules: rules,
+          deleteIds: deleteIds,
+        );
+    for (final id in deleteIds) {
+      await ref.read(profilesActionProvider.notifier).clearEffect(id);
+    }
+    await _writePoolProviderFiles(proxiesOverride: proxies);
+    if (currentId == repaired.id &&
+        ref.mounted &&
+        ref.read(initProvider) &&
+        ref.read(coreStatusProvider) == CoreStatus.connected) {
+      await ref
+          .read(setupActionProvider.notifier)
+          .applyProfile(force: true, silence: true);
+    }
+    return repaired.id;
+  }
+
   Future<int> ensureMasterPoolProfile({
     bool activate = true,
     List<CustomProxy>? proxiesOverride,
-  }) async {
-    final existingId = await findMasterPoolProfileId();
-    if (existingId != null) {
-      await syncPoolProviders(proxiesOverride: proxiesOverride);
-      if ((activate || ref.read(currentProfileIdProvider) == null) &&
-          ref.read(currentProfileIdProvider) != existingId) {
-        ref.read(currentProfileIdProvider.notifier).value = existingId;
+  }) {
+    return _masterPoolScheduler.run(() async {
+      var masterId = await _repairCorruptedMasterPoolProfilesLocked(
+        proxiesOverride: proxiesOverride,
+      );
+      if (masterId == null) {
+        final profile =
+            Profile.custom(
+              label: currentAppLocalizations.nodePoolMasterProfileLabel,
+            ).copyWith(
+              overrides: buildNodePoolProfileOverrides(),
+              selectedMap: const {nodePoolSelectGroup: nodePoolBestGroup},
+            );
+        final groups = buildNodePoolProxyGroups(nextId: () => snowflake.id);
+        final rules = buildNodePoolRules(nextId: () => snowflake.id);
+        final created = await ref
+            .read(profilesProvider.notifier)
+            .createCustomAtomic(profile, groups: groups, rules: rules);
+        masterId = created.id;
       }
-      return existingId;
-    }
 
-    final profile =
-        Profile.custom(
-          label: currentAppLocalizations.nodePoolMasterProfileLabel,
-        ).copyWith(
-          overrides: buildNodePoolProfileOverrides(),
-          selectedMap: const {nodePoolSelectGroup: nodePoolBestGroup},
-        );
-    final groups = buildNodePoolProxyGroups(nextId: () => snowflake.id);
-    final rules = buildNodePoolRules(nextId: () => snowflake.id);
+      final (:allYaml, :fastYaml) = await _writePoolProviderFiles(
+        proxiesOverride: proxiesOverride,
+      );
+      if (!ref.mounted) {
+        return masterId;
+      }
 
-    ref.read(profilesProvider.notifier).put(profile);
-    ref.read(proxyGroupsProvider(profile.id).notifier).setAll(groups);
-    ref.read(profileRulesProvider(profile.id).notifier).setAll(rules);
-    await syncPoolProviders(
-      proxiesOverride: proxiesOverride,
-      poolProfileIdOverride: profile.id,
-    );
-    if ((activate || ref.read(currentProfileIdProvider) == null) &&
-        ref.read(currentProfileIdProvider) != profile.id) {
-      ref.read(currentProfileIdProvider.notifier).value = profile.id;
-    }
-    return profile.id;
+      final currentId = ref.read(currentProfileIdProvider);
+      if ((activate || currentId == null) && currentId != masterId) {
+        ref.read(currentProfileIdProvider.notifier).value = masterId;
+      } else if (currentId == masterId) {
+        await _hotReloadCoreProviders(allYaml, fastYaml);
+      }
+      return masterId;
+    });
   }
 
-  Future<void> syncPoolProviders({
+  Future<({String allYaml, String fastYaml})> _writePoolProviderFiles({
     List<CustomProxy>? proxiesOverride,
-    int? poolProfileIdOverride,
   }) async {
-    if ((poolProfileIdOverride ?? await findMasterPoolProfileId()) == null) {
-      return;
-    }
     final proxies = proxiesOverride ?? await _currentProxies();
     final testUrl = ref.read(patchClashConfigProvider).testUrl;
     final liveDelays =
@@ -156,31 +273,56 @@ class NodePoolAction extends _$NodePoolAction {
         File(fastPath).safeWriteAsString(fastYaml),
       ).wait;
     }
+    return (allYaml: allYaml, fastYaml: fastYaml);
+  }
 
+  Future<void> _hotReloadCoreProviders(String allYaml, String fastYaml) async {
     if (!ref.mounted || ref.read(coreStatusProvider) != CoreStatus.connected) {
       return;
     }
-
-    var sideLoaded = false;
-    try {
-      await _core.sideLoadExternalProvider(
-        providerName: kNodePoolAllProvider,
-        data: allYaml,
-      );
-      sideLoaded = true;
-    } catch (_) {}
-    try {
-      await _core.sideLoadExternalProvider(
-        providerName: kNodePoolFastProvider,
-        data: fastYaml,
-      );
-      sideLoaded = true;
-    } catch (_) {}
-
-    if (sideLoaded && ref.mounted) {
-      await ref.read(providersProvider.notifier).syncProviders();
-      await ref.read(proxiesActionProvider.notifier).updateGroups();
+    var needsFullReload = false;
+    for (final (name, data) in [
+      (kNodePoolAllProvider, allYaml),
+      (kNodePoolFastProvider, fastYaml),
+    ]) {
+      try {
+        await _core.sideLoadExternalProvider(providerName: name, data: data);
+      } catch (error) {
+        needsFullReload = true;
+        commonPrint.log(
+          'node pool sideLoad($name) failed: ${compactError(error)}',
+          logLevel: LogLevel.warning,
+        );
+      }
     }
+    if (!ref.mounted) {
+      return;
+    }
+    if (needsFullReload) {
+      await ref
+          .read(setupActionProvider.notifier)
+          .applyProfile(force: true, silence: true);
+      return;
+    }
+    await ref.read(providersProvider.notifier).syncProviders();
+    await ref.read(proxiesActionProvider.notifier).updateGroups();
+  }
+
+  Future<void> syncPoolProviders({
+    List<CustomProxy>? proxiesOverride,
+    int? poolProfileIdOverride,
+  }) async {
+    final masterId = poolProfileIdOverride ?? await findMasterPoolProfileId();
+    if (masterId == null) {
+      return;
+    }
+    final (:allYaml, :fastYaml) = await _writePoolProviderFiles(
+      proxiesOverride: proxiesOverride,
+    );
+    if (!ref.mounted || ref.read(currentProfileIdProvider) != masterId) {
+      return;
+    }
+    await _hotReloadCoreProviders(allYaml, fastYaml);
   }
 
   Future<List<Map<String, dynamic>>> _validateAccepted(
@@ -303,7 +445,7 @@ class NodePoolAction extends _$NodePoolAction {
       throw MessageException(currentAppLocalizations.shareLinksInvalid);
     }
 
-    ref.read(customProxiesProvider.notifier).setAll(working);
+    await _persistProxies(working);
     await ensureMasterPoolProfile(
       activate: activatePoolProfile,
       proxiesOverride: working,
@@ -359,7 +501,7 @@ class NodePoolAction extends _$NodePoolAction {
       incoming: decoded,
       source: sourceTag,
     );
-    ref.read(customProxiesProvider.notifier).setAll(merged.next);
+    await _persistProxies(merged.next);
     await ensureMasterPoolProfile(
       activate: activatePoolProfile,
       proxiesOverride: merged.next,
@@ -387,7 +529,7 @@ class NodePoolAction extends _$NodePoolAction {
         source: url,
         reconcileSource: true,
       );
-      ref.read(customProxiesProvider.notifier).setAll(merged.next);
+      await _persistProxies(merged.next);
       await syncPoolProviders(proxiesOverride: merged.next);
       return merged;
     } finally {
@@ -429,7 +571,7 @@ class NodePoolAction extends _$NodePoolAction {
       for (final proxy in existing)
         if (proxy.source != url) proxy,
     ];
-    ref.read(customProxiesProvider.notifier).setAll(next);
+    await _persistProxies(next);
     await syncPoolProviders(proxiesOverride: next);
   }
 
@@ -445,7 +587,7 @@ class NodePoolAction extends _$NodePoolAction {
         else
           proxy,
     ];
-    ref.read(customProxiesProvider.notifier).setAll(next);
+    await _persistProxies(next);
     await syncPoolProviders(proxiesOverride: next);
   }
 
@@ -465,7 +607,7 @@ class NodePoolAction extends _$NodePoolAction {
         else
           proxy,
     ];
-    ref.read(customProxiesProvider.notifier).setAll(next);
+    await _persistProxies(next);
     await syncPoolProviders(proxiesOverride: next);
   }
 
@@ -479,7 +621,7 @@ class NodePoolAction extends _$NodePoolAction {
       for (final proxy in existing)
         if (!idSet.contains(proxy.id)) proxy,
     ];
-    ref.read(customProxiesProvider.notifier).setAll(next);
+    await _persistProxies(next);
     await syncPoolProviders(proxiesOverride: next);
   }
 
@@ -514,18 +656,18 @@ class NodePoolAction extends _$NodePoolAction {
 
     if (previous != null) {
       final updated = previous.copyWith(definition: cleanDef, failCount: 0);
-      ref.read(customProxiesProvider.notifier).put(updated);
       final nextList = [
         for (final item in existing)
           if (item.id == previous.id) updated else item,
       ];
+      await _persistProxies(nextList);
       await syncPoolProviders(proxiesOverride: nextList);
       return;
     }
 
     final created = CustomProxy.fromDefinition(cleanDef);
     final nextList = [...existing, created];
-    ref.read(customProxiesProvider.notifier).put(created);
+    await _persistProxies(nextList);
     await ensureMasterPoolProfile(activate: false, proxiesOverride: nextList);
   }
 
@@ -607,7 +749,7 @@ class NodePoolAction extends _$NodePoolAction {
       proxies: latest,
       resultsById: resultsById,
     );
-    ref.read(customProxiesProvider.notifier).setAll(summary.next);
+    await _persistProxies(summary.next);
     await syncPoolProviders(proxiesOverride: summary.next);
     return summary;
   }
