@@ -4423,4 +4423,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String nodePoolConsecutiveFailures(Object count) {
     return '$count× timeout';
   }
+
+  @override
+  String get nodePoolStrategyBestDesc =>
+      'Automatically picks the lowest-latency node and holds steady within a 50ms tolerance';
+
+  @override
+  String get nodePoolStrategyBalancedDesc =>
+      'Consistent-hashing load balance across top fast-tier nodes for bandwidth stacking and session stability';
+
+  @override
+  String get nodePoolStrategyStripeDesc =>
+      'Round-robin connection striping across fast-tier nodes for multi-thread downloads and streaming';
+
+  @override
+  String get nodePoolStrategyFailoverDesc =>
+      'Ordered primary-backup automatic failover within seconds';
+
+  @override
+  String get nodePoolStrategySubBest => 'URLTest · 50ms';
+
+  @override
+  String get nodePoolStrategySubBalanced => 'ConsistentHash · Fast';
+
+  @override
+  String get nodePoolStrategySubStripe => 'RoundRobin · Fast';
+
+  @override
+  String get nodePoolStrategySubFailover => 'Fallback · Auto';
+
+  @override
+  String nodePoolManualNodeDesc(Object name) {
+    return 'Pinned to manual node: $name. Tap a strategy card to resume auto scheduling';
+  }
 }

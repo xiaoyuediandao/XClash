@@ -1272,5 +1272,14 @@
   "nodePoolNewYamlNode": "Añadir nodo YAML",
   "nodePoolYamlInvalid": "Introduce un nodo YAML válido con name, type, server y port",
   "nodePoolStrategiesTip": "Estrategias: Óptimo inteligente · Concurrente equilibrado · Concurrente rápido · Conmutación",
-  "nodePoolConsecutiveFailures": "{count} fallos seguidos"
+  "nodePoolConsecutiveFailures": "{count} fallos seguidos",
+  "nodePoolStrategyBestDesc": "Elige automáticamente el nodo de menor latencia y se mantiene estable dentro de 50 ms",
+  "nodePoolStrategyBalancedDesc": "Balanceo paralelo por hash consistente en nodos rápidos para sumar ancho de banda y mantener sesiones",
+  "nodePoolStrategyStripeDesc": "Balanceo round-robin por conexión en nodos rápidos para descargas multihilo y streaming",
+  "nodePoolStrategyFailoverDesc": "Conmutación automática principal-respaldo en segundos según el orden",
+  "nodePoolStrategySubBest": "URLTest · 50 ms",
+  "nodePoolStrategySubBalanced": "ConsistentHash · Rápido",
+  "nodePoolStrategySubStripe": "RoundRobin · Rápido",
+  "nodePoolStrategySubFailover": "Fallback · Respaldo",
+  "nodePoolManualNodeDesc": "Nodo manual fijado: {name}"
 }

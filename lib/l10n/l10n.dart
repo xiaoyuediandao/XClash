@@ -7751,6 +7751,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count}× timeout'**
   String nodePoolConsecutiveFailures(Object count);
+
+  /// No description provided for @nodePoolStrategyBestDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically picks the lowest-latency node and holds steady within a 50ms tolerance'**
+  String get nodePoolStrategyBestDesc;
+
+  /// No description provided for @nodePoolStrategyBalancedDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Consistent-hashing load balance across top fast-tier nodes for bandwidth stacking and session stability'**
+  String get nodePoolStrategyBalancedDesc;
+
+  /// No description provided for @nodePoolStrategyStripeDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Round-robin connection striping across fast-tier nodes for multi-thread downloads and streaming'**
+  String get nodePoolStrategyStripeDesc;
+
+  /// No description provided for @nodePoolStrategyFailoverDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Ordered primary-backup automatic failover within seconds'**
+  String get nodePoolStrategyFailoverDesc;
+
+  /// No description provided for @nodePoolStrategySubBest.
+  ///
+  /// In en, this message translates to:
+  /// **'URLTest · 50ms'**
+  String get nodePoolStrategySubBest;
+
+  /// No description provided for @nodePoolStrategySubBalanced.
+  ///
+  /// In en, this message translates to:
+  /// **'ConsistentHash · Fast'**
+  String get nodePoolStrategySubBalanced;
+
+  /// No description provided for @nodePoolStrategySubStripe.
+  ///
+  /// In en, this message translates to:
+  /// **'RoundRobin · Fast'**
+  String get nodePoolStrategySubStripe;
+
+  /// No description provided for @nodePoolStrategySubFailover.
+  ///
+  /// In en, this message translates to:
+  /// **'Fallback · Auto'**
+  String get nodePoolStrategySubFailover;
+
+  /// No description provided for @nodePoolManualNodeDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned to manual node: {name}. Tap a strategy card to resume auto scheduling'**
+  String nodePoolManualNodeDesc(Object name);
 }
 
 class _AppLocalizationsDelegate

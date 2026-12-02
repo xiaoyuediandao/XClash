@@ -14,8 +14,6 @@ import 'tab.dart';
 class ProxiesView extends ConsumerStatefulWidget {
   const ProxiesView({super.key, this.picker = false});
 
-  /// Leaves the bar only its search and delay test, for picking a proxy from a
-  /// sheet.
   final bool picker;
 
   @override
@@ -25,8 +23,6 @@ class ProxiesView extends ConsumerStatefulWidget {
 class _ProxiesViewState extends ConsumerState<ProxiesView> {
   final GlobalKey<ProxiesTabViewState> _proxiesTabKey = GlobalKey();
 
-  // The same instance on every build, so the bar changing with the current
-  // group or its delay test leaves the page alone.
   late final _tabView = ProxiesTabView(
     key: _proxiesTabKey,
     allowAddNode: !widget.picker,
@@ -45,6 +41,50 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
   ) {
     final appLocalizations = context.appLocalizations;
     return [
+      PopupMenuItem(
+        glyph: AppGlyphs.layers,
+        label: appLocalizations.nodePool,
+        subItems: [
+          PopupMenuItem(
+            glyph: AppGlyphs.layers,
+            label: appLocalizations.nodePool,
+            onPressed: () {
+              pushNestedPage<void>(context, const NodePoolView());
+            },
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.addCircle,
+            label: appLocalizations.addToNodePool,
+            onPressed: () => showAddToNodePoolDialog(context, ref),
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.paste,
+            label: appLocalizations.nodePoolPasteClipboard,
+            onPressed: () => pasteClipboardIntoNodePool(context, ref),
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.importFile,
+            label: appLocalizations.nodePoolImportFile,
+            onPressed: () => importFileIntoNodePool(context, ref),
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.qrCode,
+            label: appLocalizations.qrcode,
+            onPressed: () => scanQrIntoNodePool(context, ref),
+          ),
+          PopupMenuItem(
+            section: const PopupMenuSection(),
+            glyph: AppGlyphs.edit,
+            label: appLocalizations.addCustomProxy,
+            onPressed: () => editNodePoolForm(context, ref),
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.code,
+            label: appLocalizations.nodePoolNewYamlNode,
+            onPressed: () => editNodePoolYaml(context, ref),
+          ),
+        ],
+      ),
       _optionsMenuItem(
         glyph: AppGlyphs.appsList,
         label: appLocalizations.style,
@@ -113,26 +153,6 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
           (state) =>
               state.copyWith(hideTimeoutProxies: !state.hideTimeoutProxies),
         ),
-      ),
-      PopupMenuItem(
-        glyph: AppGlyphs.layers,
-        label: appLocalizations.nodePool,
-        subItems: [
-          PopupMenuItem(
-            glyph: AppGlyphs.addCircle,
-            label: appLocalizations.addToNodePool,
-            onPressed: () {
-              showAddToNodePoolDialog(context, ref);
-            },
-          ),
-          PopupMenuItem(
-            glyph: AppGlyphs.layers,
-            label: appLocalizations.nodePool,
-            onPressed: () {
-              pushNestedPage<void>(context, const NodePoolView());
-            },
-          ),
-        ],
       ),
     ];
   }

@@ -11,6 +11,7 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/views/proxies/card.dart';
+import 'package:fl_clash/views/proxies/common.dart';
 import 'package:fl_clash/views/proxies/group_tabs.dart';
 import 'package:fl_clash/views/proxies/proxies.dart';
 import 'package:fl_clash/views/proxies/tab.dart';
@@ -742,6 +743,108 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'node pool tabs render filled selection cards, strategy subtitles, and clean idle cards',
+    (tester) async {
+      final l = currentAppLocalizations;
+      const selectGroup = Group(
+        type: GroupType.Selector,
+        name: nodePoolSelectGroup,
+        now: nodePoolBalancedGroup,
+        all: [
+          Proxy(name: nodePoolBestGroup, type: 'URLTest'),
+          Proxy(name: nodePoolBalancedGroup, type: 'LoadBalance'),
+          Proxy(name: nodePoolStripeGroup, type: 'LoadBalance'),
+          Proxy(name: nodePoolFailoverGroup, type: 'Fallback'),
+          Proxy(
+            name: 'SG-01',
+            type: 'Vless',
+            providerName: kNodePoolAllProvider,
+          ),
+        ],
+      );
+      const balancedGroup = Group(
+        type: GroupType.LoadBalance,
+        name: nodePoolBalancedGroup,
+        all: [
+          Proxy(
+            name: 'SG-01',
+            type: 'Vless',
+            providerName: kNodePoolFastProvider,
+          ),
+        ],
+      );
+      final profile = Profile.custom(label: l.nodePoolMasterProfileLabel)
+          .copyWith(
+            currentGroupName: nodePoolSelectGroup,
+            selectedMap: const {nodePoolSelectGroup: nodePoolBalancedGroup},
+          );
+      final container = ProviderContainer(
+        overrides: [
+          currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
+          profilesProvider.overrideWith(() => TestProfiles([profile])),
+          groupsProvider.overrideWithBuild(
+            (_, _) => const [selectGroup, balancedGroup],
+          ),
+          currentGroupsStateProvider.overrideWithValue(
+            const GroupsState(value: [selectGroup, balancedGroup]),
+          ),
+          proxiesTabStateProvider.overrideWithValue(
+            const ProxiesTabState(
+              groups: [selectGroup, balancedGroup],
+              currentGroupName: nodePoolSelectGroup,
+              proxyCardType: ProxyCardType.compact,
+            ),
+          ),
+          customProxiesProvider.overrideWith(_EmptyCustomProxies.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      globalState.container = container;
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const TestApp(child: ProxiesView()),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text(l.nodePoolStrategySubBalanced), findsOneWidget);
+      expect(find.text(l.nodePoolStrategySubStripe), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ProxyCard),
+          matching: find.byGlyph(AppGlyphs.bolt),
+        ),
+        findsNothing,
+      );
+      expect(find.byTooltip(l.delayTest), findsNWidgets(2));
+
+      final selectedCard = tester.widget<Card>(
+        find
+            .ancestor(
+              of: find.descendant(
+                of: find.byType(ProxyCard),
+                matching: find.text(nodePoolBalancedGroup),
+              ),
+              matching: find.byType(Card),
+            )
+            .first,
+      );
+      expect(selectedCard.isSelected, isTrue);
+      expect(selectedCard.fillsSelection, isTrue);
+    },
+  );
+
+  test('getProxiesTabColumns keeps 3 columns on phone and unfolded screen', () {
+    expect(getProxiesTabColumns(328, ProxiesLayout.tight), 3);
+    expect(getProxiesTabColumns(573, ProxiesLayout.tight), 3);
+    expect(getProxiesTabColumns(645, ProxiesLayout.tight), 3);
+    expect(getProxiesTabColumns(800, ProxiesLayout.tight), 5);
+    expect(getProxiesTabColumns(573, ProxiesLayout.standard), 3);
+  });
 }
 
 Finder tabOf(String name) =>
@@ -756,6 +859,11 @@ ProxiesTabState _tabState(List<Group> groups, {String current = 'B'}) {
     currentGroupName: current,
     proxyCardType: ProxyCardType.standard,
   );
+}
+
+class _EmptyCustomProxies extends CustomProxies {
+  @override
+  Stream<List<CustomProxy>> build() => Stream.value(const []);
 }
 
 Group _group(String name) {

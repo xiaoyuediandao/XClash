@@ -303,12 +303,12 @@ _ProxiesStyleProps _$ProxiesStylePropsFromJson(Map<String, dynamic> json) =>
           ProxiesSortType.none,
       layout:
           $enumDecodeNullable(_$ProxiesLayoutEnumMap, json['layout']) ??
-          ProxiesLayout.standard,
+          ProxiesLayout.tight,
       iconStyle: json['iconStyle'] == null
           ? ProxiesIconStyle.filled
           : proxiesIconStyleSafeFromJson(json['iconStyle']),
       cardType: json['cardType'] == null
-          ? ProxyCardType.standard
+          ? ProxyCardType.compact
           : proxyCardTypeSafeFromJson(json['cardType']),
       hideTimeoutProxies: json['hideTimeoutProxies'] as bool? ?? false,
     );

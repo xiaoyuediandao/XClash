@@ -11,6 +11,7 @@ import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/profiles/node_pool.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -205,6 +206,65 @@ void main() {
       expect(
         (await db.customProxiesDao.query().get()).single.name,
         'Tokyo-Fast',
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'switches between the four Clash strategies and manual node selection',
+    (tester) async {
+      const node = CustomProxy(
+        id: 10,
+        lastDelay: 35,
+        definition: {
+          'name': 'HK-Manual',
+          'type': 'vless',
+          'server': 'hk.example.com',
+          'port': 443,
+          'uuid': '00000000-0000-0000-0000-000000000010',
+        },
+      );
+      final (:container, core: _, db: _) = await pumpPoolView(
+        tester,
+        proxies: const [node],
+      );
+      final l = currentAppLocalizations;
+
+      expect(find.text(nodePoolBestGroup), findsOneWidget);
+      expect(find.text(nodePoolBalancedGroup), findsOneWidget);
+      expect(find.text(nodePoolStripeGroup), findsOneWidget);
+      expect(find.text(nodePoolFailoverGroup), findsOneWidget);
+
+      await tester.tap(find.text(nodePoolBalancedGroup));
+      await tester.pumpAndSettle();
+
+      expect(
+        container
+            .read(currentProfileProvider)
+            ?.selectedMap[nodePoolSelectGroup],
+        nodePoolBalancedGroup,
+      );
+      expect(find.text(l.nodePoolStrategyBalancedDesc), findsOneWidget);
+
+      await tester.tap(find.text(nodePoolStripeGroup));
+      await tester.pumpAndSettle();
+      expect(
+        container
+            .read(currentProfileProvider)
+            ?.selectedMap[nodePoolSelectGroup],
+        nodePoolStripeGroup,
+      );
+      expect(find.text(l.nodePoolStrategyStripeDesc), findsOneWidget);
+
+      await tester.tap(find.text('HK-Manual'));
+      await tester.pumpAndSettle();
+      expect(
+        container
+            .read(currentProfileProvider)
+            ?.selectedMap[nodePoolSelectGroup],
+        'HK-Manual',
       );
 
       await tester.pumpWidget(const SizedBox.shrink());

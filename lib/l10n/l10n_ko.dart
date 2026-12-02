@@ -4295,4 +4295,36 @@ class AppLocalizationsKo extends AppLocalizations {
   String nodePoolConsecutiveFailures(Object count) {
     return '연속 시간 초과 $count회';
   }
+
+  @override
+  String get nodePoolStrategyBestDesc =>
+      '가장 낮은 지연 노드를 자동 선택하며 50ms 이내 차이에서는 흔들림 없이 유지합니다';
+
+  @override
+  String get nodePoolStrategyBalancedDesc =>
+      '상위 고속 노드에 도메인 일관성 해시로 병렬 분산하여 대역폭 결합과 로그인 세션 안정을 동시에 제공합니다';
+
+  @override
+  String get nodePoolStrategyStripeDesc =>
+      '고속 노드에서 연결별 라운드로빈 병렬 분산으로 멀티스레드 다운로드 및 스트리밍을 가속합니다';
+
+  @override
+  String get nodePoolStrategyFailoverDesc => '순서대로 주·예비 노드를 초 단위로 자동 장애 조치합니다';
+
+  @override
+  String get nodePoolStrategySubBest => 'URLTest · 50ms';
+
+  @override
+  String get nodePoolStrategySubBalanced => '해시 병렬 · 고속 풀';
+
+  @override
+  String get nodePoolStrategySubStripe => '라운드로빈 · 고속 풀';
+
+  @override
+  String get nodePoolStrategySubFailover => 'Fallback · 장애 조치';
+
+  @override
+  String nodePoolManualNodeDesc(Object name) {
+    return '수동 노드 고정됨: $name';
+  }
 }

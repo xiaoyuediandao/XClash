@@ -908,7 +908,8 @@ void main() {
       const props = ProxiesStyleProps();
       expect(props.type, ProxiesType.tab);
       expect(props.sortType, ProxiesSortType.none);
-      expect(props.layout, ProxiesLayout.standard);
+      expect(props.layout, ProxiesLayout.tight);
+      expect(props.cardType, ProxyCardType.compact);
     });
 
     test('round-trip with custom values', () {

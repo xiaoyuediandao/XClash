@@ -3,7 +3,7 @@ import 'dart:math';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/common.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/profiles/node_pool.dart';
@@ -30,6 +30,8 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
     with TickerProviderStateMixin {
   TabController? _tabController;
   final Map<String, ScrollController> _scrollControllers = {};
+  List<Group> _displayedGroups = const [];
+  List<String> _controllerGroupNames = const [];
   int _columns = 1;
 
   @override
@@ -40,10 +42,7 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
         return;
       }
       if (!stringListEquality.equals(prev?.groupNames, next.groupNames)) {
-        final groupNames = next.groupNames;
-        final currentGroupName = next.currentGroupName;
-        final index = groupNames.indexWhere((item) => item == currentGroupName);
-        _updateTabController(groupNames.length, index);
+        _syncTabController(next.groupNames, next.currentGroupName);
       }
     }, fireImmediately: true);
   }
@@ -64,8 +63,6 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
     );
   }
 
-  // The page of a dropped group still holds its controller until this frame
-  // unmounts it.
   void _pruneScrollControllers(List<Group> groups) {
     final names = {for (final group in groups) group.name};
     final dropped = [
@@ -87,9 +84,12 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
       return;
     }
     final cardType = ref.read(proxiesTabStateProvider).proxyCardType;
+    final selectedName =
+        ref.read(selectedProxyNameProvider(group.name)) ??
+        ref.read(proxyNameProvider(group.name));
     final rowOffset = selectedRowOffset(
       proxies: group.all,
-      selectedProxyName: ref.read(selectedProxyNameProvider(group.name)),
+      selectedProxyName: selectedName,
       columns: _columns,
       rowExtent: getRowExtent(cardType),
     );
@@ -104,6 +104,11 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
     if (group == null) {
       return;
     }
+    if (ref.read(groupsProvider).isEmpty &&
+        nodePoolExpectedGroupNames.contains(group.name)) {
+      await ref.read(nodePoolActionProvider.notifier).testPoolNodes();
+      return;
+    }
     await ref
         .read(proxiesActionProvider.notifier)
         .delayTestPageGroup(group.name);
@@ -114,7 +119,8 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
   }
 
   Group? _getGroup(int? index) {
-    final groups = ref.read(proxiesTabStateProvider).groups;
+    final coreGroups = ref.read(proxiesTabStateProvider).groups;
+    final groups = coreGroups.isNotEmpty ? coreGroups : _displayedGroups;
     if (index == null || index < 0 || index >= groups.length) {
       return null;
     }
@@ -140,18 +146,20 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
     _tabController?.removeListener(_tabControllerListener);
     _tabController?.dispose();
     _tabController = null;
+    _controllerGroupNames = const [];
   }
 
-  // An empty group list keeps the previous controller: the outgoing tab bar
-  // still drives it while the empty state animates in.
-  void _updateTabController(int length, int index) {
-    if (length == 0) {
+  void _syncTabController(List<String> groupNames, String? currentGroupName) {
+    if (groupNames.isEmpty ||
+        stringListEquality.equals(_controllerGroupNames, groupNames)) {
       return;
     }
     _destroyTabController();
+    _controllerGroupNames = List.unmodifiable(groupNames);
+    final index = groupNames.indexWhere((item) => item == currentGroupName);
     final realIndex = index == -1 ? 0 : index;
     final controller = TabController(
-      length: length,
+      length: groupNames.length,
       initialIndex: realIndex,
       vsync: this,
     );
@@ -160,11 +168,55 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
     controller.addListener(_tabControllerListener);
   }
 
+  List<Group> _resolveOfflinePoolGroups({
+    required String rawQuery,
+    required ProxiesSortType sortType,
+  }) {
+    final canReadPool =
+        ref.watch(initProvider) || ref.exists(customProxiesProvider);
+    if (!canReadPool) {
+      return const [];
+    }
+    final allProxies =
+        ref.watch(customProxiesProvider).value ?? const <CustomProxy>[];
+    if (!allProxies.any((item) => item.enabled)) {
+      return const [];
+    }
+    final testUrl = ref.watch(
+      patchClashConfigProvider.select((state) => state.testUrl),
+    );
+    final liveDelays = ref
+        .watch(
+          delayDataSourceProvider.select(
+            (state) => SelectValue(state[testUrl] ?? const <String, int?>{}),
+          ),
+        )
+        .value;
+    final selectedMap = ref.watch(selectedMapProvider);
+    final built = buildOfflineNodePoolGroups(
+      allProxies: allProxies,
+      liveDelays: liveDelays,
+      testUrl: testUrl,
+      sortType: sortType,
+      selectedMap: selectedMap,
+    );
+    final search = SearchQuery(rawQuery);
+    if (search.isEmpty) {
+      return built;
+    }
+    return [
+      for (final group in built)
+        if (group.all.where((p) => search.matches(p.searchFields)).toList()
+            case final matched when matched.isNotEmpty)
+          group.copyWith(all: matched),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     ref.watch(themeSettingProvider.select((state) => state.textScale));
-    final groups = ref.watch(
+    final coreGroups = ref.watch(
       proxiesTabStateProvider.select((state) => state.groups),
     );
     final cardType = ref.watch(
@@ -173,83 +225,183 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
     final proxiesLayout = ref.watch(
       proxiesStyleSettingProvider.select((state) => state.layout),
     );
-    final isSearching = ref.watch(
-      queryProvider(
-        QueryTag.proxies,
-      ).select((query) => SearchQuery(query).isNotEmpty),
+    final sortType = ref.watch(
+      proxiesStyleSettingProvider.select((state) => state.sortType),
     );
+    final rawQuery = ref.watch(queryProvider(QueryTag.proxies));
+    final isSearching = SearchQuery(rawQuery).isNotEmpty;
+    final groups = coreGroups.isNotEmpty || !widget.allowAddNode
+        ? coreGroups
+        : _resolveOfflinePoolGroups(rawQuery: rawQuery, sortType: sortType);
+    _displayedGroups = groups;
+
+    if (coreGroups.isEmpty && groups.isNotEmpty) {
+      final currentGroupName = ref.watch(
+        currentProfileProvider.select((state) => state?.currentGroupName),
+      );
+      _syncTabController([
+        for (final group in groups) group.name,
+      ], currentGroupName);
+    }
+
     _pruneScrollControllers(groups);
     final controller = _tabController;
+
     return NullStatusSwitcher(
       isEmpty: groups.isEmpty || controller == null,
       isSearching: isSearching,
       nullStatus: NullStatus(
         illustration: NullStatusIllustration.proxies,
         label: appLocalizations.nullTip(appLocalizations.proxies),
+        description: widget.allowAddNode && !isSearching
+            ? appLocalizations.nodePoolEmptyTip
+            : null,
         action: widget.allowAddNode && !isSearching
-            ? TonalButton(
-                size: TonalButtonSize.bar,
-                glyph: AppGlyphs.addCircle,
-                label: appLocalizations.addToNodePool,
-                onPressed: () => showAddToNodePoolDialog(context, ref),
+            ? Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  TonalButton(
+                    size: TonalButtonSize.bar,
+                    glyph: AppGlyphs.addCircle,
+                    label: appLocalizations.addToNodePool,
+                    onPressed: () => showAddToNodePoolDialog(context, ref),
+                  ),
+                  TonalButton(
+                    size: TonalButtonSize.bar,
+                    glyph: AppGlyphs.paste,
+                    label: appLocalizations.nodePoolPasteClipboard,
+                    onPressed: () => pasteClipboardIntoNodePool(context, ref),
+                  ),
+                ],
               )
             : null,
       ),
       child: controller == null
           ? const SizedBox.shrink()
-          : AppBarClearance(
-              child: Column(
-                children: [
-                  Padding(
-                    padding: EdgeInsets.only(
-                      top: context.contentTopPadding - context.appBarInset,
-                      bottom: 16,
-                    ),
-                    child: GroupTabs(
-                      controller: controller,
-                      groups: groups,
-                      trailing: widget.allowAddNode
-                          ? TonalButtonTheme(
-                              size: TonalButtonSize.section,
-                              child: ElasticPress(
-                                child: IconButton(
-                                  tooltip: appLocalizations.addToNodePool,
-                                  onPressed: () =>
-                                      showAddToNodePoolDialog(context, ref),
-                                  icon: const GlyphIcon(AppGlyphs.addCircle),
-                                ),
-                              ),
-                            )
-                          : null,
-                    ),
-                  ),
-                  Expanded(
-                    child: WidthBuilder(
-                      builder: (_, width) {
-                        final columns = getProxiesColumns(
-                          max(width - 32, 0),
-                          proxiesLayout,
-                        );
-                        _columns = columns;
-                        return TabBarView(
+          : Stack(
+              children: [
+                AppBarClearance(
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.only(
+                          top: context.contentTopPadding - context.appBarInset,
+                          bottom: 16,
+                        ),
+                        child: GroupTabs(
                           controller: controller,
-                          children: [
-                            for (final group in groups)
-                              ProxyGroupView(
-                                key: ValueKey(group.name),
-                                controller: _scrollControllerOf(group.name),
-                                group: group,
-                                columns: columns,
-                                cardType: cardType,
-                              ),
-                          ],
-                        );
-                      },
+                          groups: groups,
+                          trailing: widget.allowAddNode
+                              ? TonalButtonTheme(
+                                  size: TonalButtonSize.section,
+                                  child: ElasticPress(
+                                    child: IconButton(
+                                      tooltip: appLocalizations.addToNodePool,
+                                      onPressed: () =>
+                                          showAddToNodePoolDialog(context, ref),
+                                      icon: const GlyphIcon(
+                                        AppGlyphs.addCircle,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : null,
+                        ),
+                      ),
+                      Expanded(
+                        child: WidthBuilder(
+                          builder: (_, width) {
+                            final columns = getProxiesTabColumns(
+                              max(width - 32, 0),
+                              proxiesLayout,
+                            );
+                            _columns = columns;
+                            return TabBarView(
+                              controller: controller,
+                              children: [
+                                for (final group in groups)
+                                  ProxyGroupView(
+                                    key: ValueKey(group.name),
+                                    controller: _scrollControllerOf(group.name),
+                                    group: group,
+                                    columns: columns,
+                                    cardType: cardType,
+                                    extraBottomInset: widget.allowAddNode
+                                        ? 72
+                                        : 0,
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.allowAddNode)
+                  PositionedDirectional(
+                    end: 16,
+                    bottom: 16 + context.bottomInset,
+                    child: _FloatingSpeedTestButton(
+                      isOfflinePool: coreGroups.isEmpty,
+                      onPressed: delayTestCurrentGroup,
                     ),
                   ),
-                ],
-              ),
+              ],
             ),
+    );
+  }
+}
+
+class _FloatingSpeedTestButton extends ConsumerWidget {
+  final bool isOfflinePool;
+  final VoidCallback onPressed;
+
+  const _FloatingSpeedTestButton({
+    required this.isOfflinePool,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isLoading =
+        ref.watch(currentGroupDelayTestingProvider) ||
+        (isOfflinePool &&
+            (ref.watch(initProvider) || ref.exists(nodePoolTestingProvider)) &&
+            ref.watch(nodePoolTestingProvider.select((ids) => ids.isNotEmpty)));
+    final colorScheme = context.colorScheme;
+    final strength = colorScheme.brightness == Brightness.dark ? 3.0 : 1.0;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: AppShape.circle,
+        shadows: [
+          BoxShadow(
+            color: colorScheme.shadow.withValues(alpha: 0.12 * strength),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+          BoxShadow(
+            color: colorScheme.shadow.withValues(alpha: 0.06 * strength),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: ElasticPress(
+        child: IconButton.filled(
+          tooltip: context.appLocalizations.delayTest,
+          onPressed: isLoading ? null : onPressed,
+          style: ButtonStyle(
+            fixedSize: Size.square(TonalButtonSize.docked.button),
+            padding: EdgeInsets.zero,
+          ),
+          icon: isLoading
+              ? ActivityIndicator(size: 20, color: colorScheme.onPrimary)
+              : const GlyphIcon(AppGlyphs.bolt, fill: 1, size: 22),
+        ),
+      ),
     );
   }
 }
@@ -259,6 +411,7 @@ class ProxyGroupView extends ConsumerWidget {
   final ScrollController controller;
   final int columns;
   final ProxyCardType cardType;
+  final double extraBottomInset;
 
   const ProxyGroupView({
     super.key,
@@ -266,6 +419,7 @@ class ProxyGroupView extends ConsumerWidget {
     required this.controller,
     required this.columns,
     required this.cardType,
+    this.extraBottomInset = 0,
   });
 
   PageStorageKey _getPageStorageKey(WidgetRef ref) {
@@ -289,7 +443,9 @@ class ProxyGroupView extends ConsumerWidget {
           key: _getPageStorageKey(ref),
           controller: controller,
           scrollCacheExtent: cacheExtent,
-          padding: context.listInsets.page(bottom: 16 + context.bottomInset),
+          padding: context.listInsets.page(
+            bottom: 16 + extraBottomInset + context.bottomInset,
+          ),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             mainAxisSpacing: proxyGridSpacing,

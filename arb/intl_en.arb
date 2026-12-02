@@ -1492,5 +1492,19 @@
   "nodePoolNewYamlNode": "Add YAML node",
   "nodePoolYamlInvalid": "Enter a valid single proxy mapping with name, type, server, and port",
   "nodePoolStrategiesTip": "Strategies: Smart Best · Balanced Concurrent · Stripe Concurrent · Auto Failover",
-  "nodePoolConsecutiveFailures": "{count}× timeout"
+  "nodePoolConsecutiveFailures": "{count}× timeout",
+  "nodePoolStrategyBestDesc": "Automatically picks the lowest-latency node and holds steady within a 50ms tolerance",
+  "nodePoolStrategyBalancedDesc": "Consistent-hashing load balance across top fast-tier nodes for bandwidth stacking and session stability",
+  "nodePoolStrategyStripeDesc": "Round-robin connection striping across fast-tier nodes for multi-thread downloads and streaming",
+  "nodePoolStrategyFailoverDesc": "Ordered primary-backup automatic failover within seconds",
+  "nodePoolStrategySubBest": "URLTest · 50ms",
+  "nodePoolStrategySubBalanced": "ConsistentHash · Fast",
+  "nodePoolStrategySubStripe": "RoundRobin · Fast",
+  "nodePoolStrategySubFailover": "Fallback · Auto",
+  "nodePoolManualNodeDesc": "Pinned to manual node: {name}. Tap a strategy card to resume auto scheduling",
+  "@nodePoolManualNodeDesc": {
+    "placeholders": {
+      "name": {}
+    }
+  }
 }

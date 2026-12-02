@@ -1272,5 +1272,14 @@
   "nodePoolNewYamlNode": "YAML でノード追加",
   "nodePoolYamlInvalid": "name、type、server、port を含む単一のプロキシ YAML を入力してください",
   "nodePoolStrategiesTip": "内蔵戦略：スマート最適 · 均衡並列 · 高速並列 · 自動フェイルオーバー",
-  "nodePoolConsecutiveFailures": "連続失敗 {count} 回"
+  "nodePoolConsecutiveFailures": "連続失敗 {count} 回",
+  "nodePoolStrategyBestDesc": "最小遅延ノードを自動選択し、50ms 以内の差では切り替えず安定維持します",
+  "nodePoolStrategyBalancedDesc": "低遅延の上位高速ノードへドメイン一貫性ハッシュで並列分散し、帯域重畳とセッション維持を両立します",
+  "nodePoolStrategyStripeDesc": "高速ノード間で接続ごとにラウンドロビン並列分散し、ダウンロードやストリーミングを加速します",
+  "nodePoolStrategyFailoverDesc": "優先順で主系から予備系へ数秒以内に自動フェイルオーバーします",
+  "nodePoolStrategySubBest": "URLTest · 50ms",
+  "nodePoolStrategySubBalanced": "ハッシュ並列 · 高速枠",
+  "nodePoolStrategySubStripe": "ラウンドロビン · 高速枠",
+  "nodePoolStrategySubFailover": "Fallback · 自動切替",
+  "nodePoolManualNodeDesc": "手動ノードに固定中：{name}"
 }

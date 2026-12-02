@@ -4167,4 +4167,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String nodePoolConsecutiveFailures(Object count) {
     return '连续超时 $count 次';
   }
+
+  @override
+  String get nodePoolStrategyBestDesc => '自动测速挑选最低延迟节点，延迟相近（50ms 内）保持稳定不乱跳';
+
+  @override
+  String get nodePoolStrategyBalancedDesc =>
+      '自动筛选延迟最低的前 N 个快池节点做目标域名一致性哈希并发分流，兼顾带宽叠加与登录态稳定';
+
+  @override
+  String get nodePoolStrategyStripeDesc => '在快池节点上按连接轮询并发，适合多线程下载与流媒体拉流加速';
+
+  @override
+  String get nodePoolStrategyFailoverDesc => '按顺序主备自动秒级容灾切换';
+
+  @override
+  String get nodePoolStrategySubBest => 'URLTest · 50ms防抖';
+
+  @override
+  String get nodePoolStrategySubBalanced => '哈希并发 · 快池';
+
+  @override
+  String get nodePoolStrategySubStripe => '轮询并发 · 快池';
+
+  @override
+  String get nodePoolStrategySubFailover => 'Fallback · 主备容灾';
+
+  @override
+  String nodePoolManualNodeDesc(Object name) {
+    return '当前固定走手动节点：$name；点击任一策略卡片即可切回自动调度';
+  }
 }

@@ -1272,5 +1272,14 @@
   "nodePoolNewYamlNode": "YAML 新建节点",
   "nodePoolYamlInvalid": "请输入包含 name、type、server、port 的单条代理节点 YAML",
   "nodePoolStrategiesTip": "内置策略：智能最优 · 均衡并发 · 极速并发 · 故障切换",
-  "nodePoolConsecutiveFailures": "连续超时 {count} 次"
+  "nodePoolConsecutiveFailures": "连续超时 {count} 次",
+  "nodePoolStrategyBestDesc": "自动测速挑选最低延迟节点，延迟相近（50ms 内）保持稳定不乱跳",
+  "nodePoolStrategyBalancedDesc": "自动筛选延迟最低的前 N 个快池节点做目标域名一致性哈希并发分流，兼顾带宽叠加与登录态稳定",
+  "nodePoolStrategyStripeDesc": "在快池节点上按连接轮询并发，适合多线程下载与流媒体拉流加速",
+  "nodePoolStrategyFailoverDesc": "按顺序主备自动秒级容灾切换",
+  "nodePoolStrategySubBest": "URLTest · 50ms防抖",
+  "nodePoolStrategySubBalanced": "哈希并发 · 快池",
+  "nodePoolStrategySubStripe": "轮询并发 · 快池",
+  "nodePoolStrategySubFailover": "Fallback · 主备容灾",
+  "nodePoolManualNodeDesc": "当前固定走手动节点：{name}；点击任一策略卡片即可切回自动调度"
 }

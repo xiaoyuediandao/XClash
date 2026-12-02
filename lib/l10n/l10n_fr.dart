@@ -4473,4 +4473,37 @@ class AppLocalizationsFr extends AppLocalizations {
   String nodePoolConsecutiveFailures(Object count) {
     return '$count échecs consécutifs';
   }
+
+  @override
+  String get nodePoolStrategyBestDesc =>
+      'Sélectionne automatiquement le nœud à plus faible latence et reste stable à ±50 ms';
+
+  @override
+  String get nodePoolStrategyBalancedDesc =>
+      'Répartition parallèle par hachage cohérent sur les nœuds rapides pour cumuler le débit sans perdre les sessions';
+
+  @override
+  String get nodePoolStrategyStripeDesc =>
+      'Répartition parallèle round-robin sur les nœuds rapides pour les téléchargements et le streaming';
+
+  @override
+  String get nodePoolStrategyFailoverDesc =>
+      'Bascule automatique principale-secours en quelques secondes selon l’ordre';
+
+  @override
+  String get nodePoolStrategySubBest => 'URLTest · 50 ms';
+
+  @override
+  String get nodePoolStrategySubBalanced => 'ConsistentHash · Rapide';
+
+  @override
+  String get nodePoolStrategySubStripe => 'RoundRobin · Rapide';
+
+  @override
+  String get nodePoolStrategySubFailover => 'Fallback · Secours';
+
+  @override
+  String nodePoolManualNodeDesc(Object name) {
+    return 'Nœud manuel fixé : $name';
+  }
 }

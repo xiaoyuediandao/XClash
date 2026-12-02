@@ -4216,4 +4216,36 @@ class AppLocalizationsJa extends AppLocalizations {
   String nodePoolConsecutiveFailures(Object count) {
     return '連続失敗 $count 回';
   }
+
+  @override
+  String get nodePoolStrategyBestDesc =>
+      '最小遅延ノードを自動選択し、50ms 以内の差では切り替えず安定維持します';
+
+  @override
+  String get nodePoolStrategyBalancedDesc =>
+      '低遅延の上位高速ノードへドメイン一貫性ハッシュで並列分散し、帯域重畳とセッション維持を両立します';
+
+  @override
+  String get nodePoolStrategyStripeDesc =>
+      '高速ノード間で接続ごとにラウンドロビン並列分散し、ダウンロードやストリーミングを加速します';
+
+  @override
+  String get nodePoolStrategyFailoverDesc => '優先順で主系から予備系へ数秒以内に自動フェイルオーバーします';
+
+  @override
+  String get nodePoolStrategySubBest => 'URLTest · 50ms';
+
+  @override
+  String get nodePoolStrategySubBalanced => 'ハッシュ並列 · 高速枠';
+
+  @override
+  String get nodePoolStrategySubStripe => 'ラウンドロビン · 高速枠';
+
+  @override
+  String get nodePoolStrategySubFailover => 'Fallback · 自動切替';
+
+  @override
+  String nodePoolManualNodeDesc(Object name) {
+    return '手動ノードに固定中：$name';
+  }
 }

@@ -1272,5 +1272,14 @@
   "nodePoolNewYamlNode": "Nœud via YAML",
   "nodePoolYamlInvalid": "Saisissez un nœud YAML valide contenant name, type, server et port",
   "nodePoolStrategiesTip": "Stratégies : Optimal auto · Parallèle équilibré · Parallèle rapide · Bascule auto",
-  "nodePoolConsecutiveFailures": "{count} échecs consécutifs"
+  "nodePoolConsecutiveFailures": "{count} échecs consécutifs",
+  "nodePoolStrategyBestDesc": "Sélectionne automatiquement le nœud à plus faible latence et reste stable à ±50 ms",
+  "nodePoolStrategyBalancedDesc": "Répartition parallèle par hachage cohérent sur les nœuds rapides pour cumuler le débit sans perdre les sessions",
+  "nodePoolStrategyStripeDesc": "Répartition parallèle round-robin sur les nœuds rapides pour les téléchargements et le streaming",
+  "nodePoolStrategyFailoverDesc": "Bascule automatique principale-secours en quelques secondes selon l’ordre",
+  "nodePoolStrategySubBest": "URLTest · 50 ms",
+  "nodePoolStrategySubBalanced": "ConsistentHash · Rapide",
+  "nodePoolStrategySubStripe": "RoundRobin · Rapide",
+  "nodePoolStrategySubFailover": "Fallback · Secours",
+  "nodePoolManualNodeDesc": "Nœud manuel fixé : {name}"
 }

@@ -399,7 +399,11 @@ void main() {
 
       test('6 moves stored proxies view to compact tab grid once', () async {
         final configMap = _createConfigMap()
-          ..['proxiesStyleProps'] = {'type': 'list', 'cardType': 'standard'};
+          ..['proxiesStyleProps'] = {
+            'type': 'list',
+            'layout': 'standard',
+            'cardType': 'standard',
+          };
         final store = _FakeMigrationStore(
           configMap: configMap,
           version: Migration.currentVersion,
@@ -409,9 +413,34 @@ void main() {
         final config = await Migration(store: store).run();
 
         expect(config.proxiesStyleProps.type, ProxiesType.tab);
+        expect(config.proxiesStyleProps.layout, ProxiesLayout.tight);
         expect(config.proxiesStyleProps.cardType, ProxyCardType.compact);
         expect(store.upgradeVersion, Migration.upgradeVersion);
       });
+
+      test(
+        '7 moves stored proxies view to tight compact tab grid once',
+        () async {
+          final configMap = _createConfigMap()
+            ..['proxiesStyleProps'] = {
+              'type': 'tab',
+              'layout': 'standard',
+              'cardType': 'compact',
+            };
+          final store = _FakeMigrationStore(
+            configMap: configMap,
+            version: Migration.currentVersion,
+            upgradeVersion: 6,
+          );
+
+          final config = await Migration(store: store).run();
+
+          expect(config.proxiesStyleProps.type, ProxiesType.tab);
+          expect(config.proxiesStyleProps.layout, ProxiesLayout.tight);
+          expect(config.proxiesStyleProps.cardType, ProxyCardType.compact);
+          expect(store.upgradeVersion, Migration.upgradeVersion);
+        },
+      );
 
       test('a new install only records it', () async {
         final store = _FakeMigrationStore(

@@ -1,3 +1,4 @@
+import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/state.dart';
@@ -5,6 +6,13 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/typography.dart';
 
 const proxyGridSpacing = 8.0;
+
+int getProxiesTabColumns(double contentWidth, ProxiesLayout layout) {
+  if (layout == ProxiesLayout.tight && contentWidth < 720) {
+    return 3;
+  }
+  return getProxiesColumns(contentWidth, layout);
+}
 
 double get listHeaderHeight {
   final measure = globalState.measure;
@@ -17,18 +25,19 @@ double get listHeaderHeight {
 
 double getItemHeight(ProxyCardType proxyCardType) {
   final measure = globalState.measure;
-  final baseHeight =
-      16 +
-      measure.textHeight(AppTextStyle.subheadline) * 2 +
-      measure.textHeight(AppTextStyle.footnote) +
-      8 +
-      4;
+  final descLine = measure.textHeight(AppTextStyle.caption1);
   return switch (proxyCardType) {
     ProxyCardType.loose =>
-      baseHeight + measure.textHeight(AppTextStyle.footnote) + 6,
-    ProxyCardType.standard => baseHeight,
+      18 +
+          measure.textHeight(AppTextStyle.subheadline) * 2 +
+          4 +
+          descLine +
+          6 +
+          measure.textHeight(AppTextStyle.footnote),
+    ProxyCardType.standard =>
+      18 + measure.textHeight(AppTextStyle.subheadline) * 2 + 4 + descLine,
     ProxyCardType.compact =>
-      baseHeight - measure.textHeight(AppTextStyle.subheadline),
+      16 + measure.textHeight(AppTextStyle.footnote) + 3 + descLine,
   };
 }
 

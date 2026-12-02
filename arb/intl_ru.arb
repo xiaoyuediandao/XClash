@@ -1272,5 +1272,14 @@
   "nodePoolNewYamlNode": "Узел из YAML",
   "nodePoolYamlInvalid": "Введите корректный YAML одного прокси с полями name, type, server и port",
   "nodePoolStrategiesTip": "Стратегии: Умный выбор · Баланс · Полосное ускорение · Отказоустойчивость",
-  "nodePoolConsecutiveFailures": "Сбоев подряд: {count}"
+  "nodePoolConsecutiveFailures": "Сбоев подряд: {count}",
+  "nodePoolStrategyBestDesc": "Автоматически выбирает узел с минимальной задержкой и удерживает его в пределах 50 мс",
+  "nodePoolStrategyBalancedDesc": "Консистентное хеширование по доменам среди быстрых узлов для сложения скорости и стабильности сессий",
+  "nodePoolStrategyStripeDesc": "Параллельный round-robin по быстрым узлам для ускорения многопоточных загрузок и стриминга",
+  "nodePoolStrategyFailoverDesc": "Автоматическое переключение на резервный узел по порядку за считанные секунды",
+  "nodePoolStrategySubBest": "URLTest · 50 мс",
+  "nodePoolStrategySubBalanced": "Хеш-баланс · Быстрые",
+  "nodePoolStrategySubStripe": "RoundRobin · Быстрые",
+  "nodePoolStrategySubFailover": "Fallback · Резерв",
+  "nodePoolManualNodeDesc": "Выбран узел вручную: {name}"
 }

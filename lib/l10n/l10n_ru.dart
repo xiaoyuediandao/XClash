@@ -4421,4 +4421,37 @@ class AppLocalizationsRu extends AppLocalizations {
   String nodePoolConsecutiveFailures(Object count) {
     return 'Сбоев подряд: $count';
   }
+
+  @override
+  String get nodePoolStrategyBestDesc =>
+      'Автоматически выбирает узел с минимальной задержкой и удерживает его в пределах 50 мс';
+
+  @override
+  String get nodePoolStrategyBalancedDesc =>
+      'Консистентное хеширование по доменам среди быстрых узлов для сложения скорости и стабильности сессий';
+
+  @override
+  String get nodePoolStrategyStripeDesc =>
+      'Параллельный round-robin по быстрым узлам для ускорения многопоточных загрузок и стриминга';
+
+  @override
+  String get nodePoolStrategyFailoverDesc =>
+      'Автоматическое переключение на резервный узел по порядку за считанные секунды';
+
+  @override
+  String get nodePoolStrategySubBest => 'URLTest · 50 мс';
+
+  @override
+  String get nodePoolStrategySubBalanced => 'Хеш-баланс · Быстрые';
+
+  @override
+  String get nodePoolStrategySubStripe => 'RoundRobin · Быстрые';
+
+  @override
+  String get nodePoolStrategySubFailover => 'Fallback · Резерв';
+
+  @override
+  String nodePoolManualNodeDesc(Object name) {
+    return 'Выбран узел вручную: $name';
+  }
 }
