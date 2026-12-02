@@ -68,7 +68,8 @@ Map<String, Object?> buildShareLinkProfileConfig(
 
 const Map<String, Object?> _shareLinkDnsConfig = {
   'enable': true,
-  'ipv6': true,
+  'ipv6': false,
+  'respect-rules': true,
   'enhanced-mode': 'fake-ip',
   'fake-ip-range': '198.18.0.1/16',
   'fake-ip-filter': [
@@ -89,10 +90,26 @@ const Map<String, Object?> _shareLinkDnsConfig = {
     'https://doh.pub/dns-query',
     'https://dns.alidns.com/dns-query',
   ],
+  'nameserver-policy': {
+    'geosite:gfw': [
+      'https://1.1.1.1/dns-query',
+      'https://8.8.8.8/dns-query',
+    ],
+  },
   'nameserver': [
     'https://doh.pub/dns-query',
     'https://dns.alidns.com/dns-query',
   ],
+  'fallback': [
+    'https://1.1.1.1/dns-query',
+    'https://8.8.8.8/dns-query',
+  ],
+  'fallback-lazy-query': true,
+  'fallback-filter': {
+    'geoip': true,
+    'geoip-code': 'CN',
+    'ipcidr': ['240.0.0.0/4', '0.0.0.0/32', '127.0.0.1/32'],
+  },
 };
 
 const List<String> _shareLinkTop500WhitelistRules = [
@@ -868,7 +885,6 @@ const List<String> _shareLinkTop500WhitelistRules = [
   'DOMAIN-SUFFIX,ziddu.com,🎯 全球直连',
   'DOMAIN-SUFFIX,zoom.us,🎯 全球直连',
   'DOMAIN-SUFFIX,cn,🎯 全球直连',
-  'GEOSITE,cn,🎯 全球直连',
   'GEOSITE,gfw,🚀 节点选择',
   'GEOIP,private,DIRECT,no-resolve',
   'GEOIP,CN,🎯 全球直连',
