@@ -135,16 +135,6 @@ class Bootstrap {
       getLocaleForString(config.appSettingProps.locale) ??
           WidgetsBinding.instance.platformDispatcher.locale,
     );
-    try {
-      await container
-          .read(nodePoolActionProvider.notifier)
-          .repairCorruptedMasterPoolProfiles();
-    } catch (error) {
-      commonPrint.log(
-        'Node pool repair skipped: ${compactError(error)}',
-        logLevel: LogLevel.warning,
-      );
-    }
     await window?.init(version, config.windowProps);
     if (system.isAndroid) {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -188,6 +178,16 @@ class Bootstrap {
       dialogs.showMixedPortReset(
         value,
         _container.read(patchClashConfigProvider).mixedPort,
+      );
+    }
+    try {
+      await _container
+          .read(nodePoolActionProvider.notifier)
+          .repairCorruptedMasterPoolProfiles();
+    } catch (error) {
+      commonPrint.log(
+        'Node pool repair skipped: ${compactError(error)}',
+        logLevel: LogLevel.warning,
       );
     }
     await _container.read(coreActionProvider.notifier).startCore();

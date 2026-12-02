@@ -286,6 +286,104 @@ void main() {
   );
 
   test(
+    'repairCorruptedMasterPoolProfiles repairs partial 2-group master pool and legacy 8-group layout',
+    () async {
+      final (
+        :container,
+        core: _,
+        :db,
+        :writtenFiles,
+        providersNotifier: _,
+        proxiesAction: _,
+        :setupAction,
+      ) = await buildRealDatabaseHarness(
+        initialProxies: const [
+          CustomProxy(
+            id: 601,
+            definition: {
+              'name': 'SG-VLESS',
+              'type': 'vless',
+              'server': 'sg.example.com',
+              'port': 443,
+              'uuid': '00000000-0000-0000-0000-000000000002',
+            },
+          ),
+        ],
+      );
+
+      final brokenShell = Profile.custom(
+        label: '聚合节点池(4)',
+      ).copyWith(selectedMap: const {nodePoolSelectGroup: 'DIRECT'});
+      final legacyEightGroup = Profile.custom(label: '聚合节点池');
+      await db.profiles.put(brokenShell.toCompanion());
+      await db.profiles.put(legacyEightGroup.toCompanion());
+      await db.batch((b) {
+        db.proxyGroupsDao.setProfileGroupsWithBatch(brokenShell.id, b, [
+          ProxyGroup(
+            id: snowflake.id,
+            profileId: brokenShell.id,
+            name: nodePoolSelectGroup,
+            type: GroupType.Selector,
+            proxies: const ['DIRECT'],
+          ),
+          ProxyGroup(
+            id: snowflake.id,
+            profileId: brokenShell.id,
+            name: nodePoolDirectGroup,
+            type: GroupType.Selector,
+            proxies: const ['DIRECT', nodePoolSelectGroup],
+          ),
+        ]);
+        db.rulesDao.setProfileRulesWithBatch(
+          brokenShell.id,
+          b,
+          buildNodePoolRules(nextId: () => snowflake.id),
+        );
+        db.proxyGroupsDao.setProfileGroupsWithBatch(legacyEightGroup.id, b, [
+          ...buildNodePoolProxyGroups(nextId: () => snowflake.id),
+          ProxyGroup(
+            id: snowflake.id,
+            profileId: legacyEightGroup.id,
+            name: '_🌐 快池哈希',
+            type: GroupType.LoadBalance,
+            use: const [kNodePoolFastProvider],
+            hidden: true,
+          ),
+        ]);
+      });
+      container.read(profilesProvider.notifier).reorder([
+        legacyEightGroup,
+        brokenShell,
+      ]);
+      container.read(currentProfileIdProvider.notifier).value = brokenShell.id;
+      container.read(initProvider.notifier).value = true;
+      container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+
+      final repairedId = await container
+          .read(nodePoolActionProvider.notifier)
+          .repairCorruptedMasterPoolProfiles();
+
+      expect(repairedId, brokenShell.id);
+      final remaining = container.read(profilesProvider);
+      expect(remaining, hasLength(1));
+      expect(
+        remaining.single.label,
+        currentAppLocalizations.nodePoolMasterProfileLabel,
+      );
+      expect(
+        remaining.single.selectedMap[nodePoolSelectGroup],
+        nodePoolBestGroup,
+      );
+      final repairedGroups = await db.proxyGroupsDao
+          .query(brokenShell.id)
+          .get();
+      expect(isHealthyNodePoolGroups(repairedGroups), isTrue);
+      expect(writtenFiles.single.$1, contains('SG-VLESS'));
+      expect(setupAction.applyCount, 1);
+    },
+  );
+
+  test(
     'syncPoolProviders falls back to full applyProfile when sideLoad fails',
     () async {
       final (

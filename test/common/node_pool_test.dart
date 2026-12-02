@@ -290,6 +290,24 @@ proxies:
         expect(byName[nodePoolBalancedGroup]?.emptyFallback, 'REJECT');
         expect(byName[nodePoolStripeGroup]?.emptyFallback, 'REJECT');
         expect(byName[nodePoolFailoverGroup]?.emptyFallback, 'REJECT');
+        expect(isHealthyNodePoolGroups(groups), isTrue);
+        expect(
+          isHealthyNodePoolGroups([
+            const ProxyGroup(
+              id: 1,
+              name: nodePoolSelectGroup,
+              type: GroupType.Selector,
+              proxies: ['DIRECT'],
+            ),
+            const ProxyGroup(
+              id: 2,
+              name: nodePoolDirectGroup,
+              type: GroupType.Selector,
+              proxies: ['DIRECT', nodePoolSelectGroup],
+            ),
+          ]),
+          isFalse,
+        );
         expect(isNodePoolMasterLabel('聚合节点池(4)'), isTrue);
         expect(isNodePoolMasterLabel('Unified Node Pool (2)'), isTrue);
         expect(isNodePoolMasterLabel('My Custom Profile'), isFalse);

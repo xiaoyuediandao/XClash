@@ -116,69 +116,103 @@ class NodePoolAction extends _$NodePoolAction {
   }) async {
     final masterLabel = currentAppLocalizations.nodePoolMasterProfileLabel;
     final profiles = ref.read(profilesProvider);
-    final healthyIds = <int>[];
-    final corruptedShells = <Profile>[];
+    final candidates =
+        <
+          ({
+            Profile profile,
+            List<ProxyGroup> groups,
+            int ruleCount,
+            bool isMasterName,
+            bool isHealthy,
+          })
+        >[];
 
     for (final profile in profiles) {
       if (profile.type != ProfileType.custom) {
         continue;
       }
       final groups = await database.proxyGroupsDao.query(profile.id).get();
-      if (_usesNodePool(groups)) {
-        healthyIds.add(profile.id);
+      final usesPool = _usesNodePool(groups);
+      final isMasterName = isNodePoolMasterLabel(
+        profile.label,
+        extraLabel: masterLabel,
+      );
+      if (!usesPool && !isMasterName) {
         continue;
       }
-      if (groups.isEmpty &&
-          isNodePoolMasterLabel(profile.label, extraLabel: masterLabel)) {
-        final ruleCount = await database.rulesDao
-            .profileRulesCount(profile.id)
-            .getSingle();
-        if (ruleCount == 0) {
-          corruptedShells.add(profile);
-        }
-      }
+      final ruleCount = await database.rulesDao
+          .profileRulesCount(profile.id)
+          .getSingle();
+      candidates.add((
+        profile: profile,
+        groups: groups,
+        ruleCount: ruleCount,
+        isMasterName: isMasterName,
+        isHealthy: isHealthyNodePoolGroups(groups) && ruleCount > 0,
+      ));
     }
 
-    if (corruptedShells.isEmpty) {
-      return healthyIds.firstOrNull;
+    if (candidates.isEmpty) {
+      return null;
     }
 
     final currentId = ref.read(currentProfileIdProvider);
-    if (healthyIds.isNotEmpty) {
-      final keeperId = healthyIds.first;
-      final removedIds = {for (final shell in corruptedShells) shell.id};
-      if (currentId != null && removedIds.contains(currentId)) {
-        ref.read(currentProfileIdProvider.notifier).value = keeperId;
-      }
-      for (final shell in corruptedShells) {
-        await ref.read(profilesProvider.notifier).del(shell.id);
-        await ref.read(profilesActionProvider.notifier).clearEffect(shell.id);
-      }
-      return keeperId;
-    }
-
     final proxies = proxiesOverride ?? await _currentProxies();
-    final selectedShell = corruptedShells.getProfile(currentId);
-    if (proxies.isEmpty && selectedShell == null) {
-      for (final shell in corruptedShells) {
-        await ref.read(profilesProvider.notifier).del(shell.id);
-        await ref.read(profilesActionProvider.notifier).clearEffect(shell.id);
+    final selectedCandidate = candidates
+        .where((item) => item.profile.id == currentId)
+        .firstOrNull;
+    final allEmptyShells = candidates.every(
+      (item) => item.groups.isEmpty && item.ruleCount == 0,
+    );
+    if (proxies.isEmpty && selectedCandidate == null && allEmptyShells) {
+      for (final item in candidates) {
+        await ref.read(profilesProvider.notifier).del(item.profile.id);
+        await ref
+            .read(profilesActionProvider.notifier)
+            .clearEffect(item.profile.id);
       }
       return null;
     }
 
-    final target = selectedShell ?? corruptedShells.first;
+    final target =
+        selectedCandidate ??
+        candidates.where((item) => item.isHealthy).firstOrNull ??
+        candidates.first;
     final deleteIds = [
-      for (final shell in corruptedShells)
-        if (shell.id != target.id) shell.id,
+      for (final item in candidates)
+        if (item.profile.id != target.profile.id) item.profile.id,
     ];
-    final repaired = target.copyWith(
-      label: masterLabel,
+    final targetLabel = target.isMasterName
+        ? masterLabel
+        : target.profile.label;
+    final needsRepair =
+        !target.isHealthy ||
+        target.profile.label != targetLabel ||
+        target.profile.overrides.dnsOverrideKeys.isEmpty;
+
+    if (!needsRepair && deleteIds.isEmpty) {
+      await _writePoolProviderFiles(proxiesOverride: proxies);
+      commonPrint.log(
+        'node pool ready: id=${target.profile.id} proxies=${proxies.length} enabled=${proxies.where((p) => p.enabled).length}',
+      );
+      return target.profile.id;
+    }
+
+    final previousSelected = target.profile.selectedMap[nodePoolSelectGroup];
+    final keepSelected =
+        previousSelected != null &&
+        previousSelected.isNotEmpty &&
+        previousSelected != 'DIRECT' &&
+        (nodePoolExpectedGroupNames.contains(previousSelected) ||
+            proxies.any((p) => p.enabled && p.name == previousSelected));
+    final repaired = target.profile.copyWith(
+      label: targetLabel,
       overrides: buildNodePoolProfileOverrides(),
       selectedMap: {
-        ...target.selectedMap,
-        nodePoolSelectGroup:
-            target.selectedMap[nodePoolSelectGroup] ?? nodePoolBestGroup,
+        ...target.profile.selectedMap,
+        nodePoolSelectGroup: keepSelected
+            ? previousSelected
+            : nodePoolBestGroup,
       },
     );
     final groups = buildNodePoolProxyGroups(nextId: () => snowflake.id);
@@ -194,8 +228,17 @@ class NodePoolAction extends _$NodePoolAction {
     for (final id in deleteIds) {
       await ref.read(profilesActionProvider.notifier).clearEffect(id);
     }
+    final nextCurrentId = currentId != null && deleteIds.contains(currentId)
+        ? repaired.id
+        : currentId;
+    if (nextCurrentId != currentId) {
+      ref.read(currentProfileIdProvider.notifier).value = nextCurrentId;
+    }
     await _writePoolProviderFiles(proxiesOverride: proxies);
-    if (currentId == repaired.id &&
+    commonPrint.log(
+      'node pool repaired: id=${repaired.id} label=${repaired.label} proxies=${proxies.length} enabled=${proxies.where((p) => p.enabled).length} removed=${deleteIds.length}',
+    );
+    if (nextCurrentId == repaired.id &&
         ref.mounted &&
         ref.read(initProvider) &&
         ref.read(coreStatusProvider) == CoreStatus.connected) {

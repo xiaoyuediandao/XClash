@@ -91,7 +91,7 @@ class Migration {
 
   /// One-off setting changes for upgrades, apart from [currentVersion], which
   /// backups carry and an older app refuses when it is newer than its own.
-  static const upgradeVersion = 5;
+  static const upgradeVersion = 6;
 
   static const Map<int, Config Function(Config config)> _upgrades = {
     1: _resetThemeColors,
@@ -99,6 +99,7 @@ class Migration {
     3: _followSystemColors,
     4: _turnOffSidebarBlur,
     5: _fixFormerDefaultHosts,
+    6: _defaultProxiesToTab,
   };
 
   Future<Config> run() async {
@@ -264,6 +265,13 @@ Config _fixFormerDefaultHosts(Config config) {
     ),
   );
 }
+
+Config _defaultProxiesToTab(Config config) => config.copyWith(
+  proxiesStyleProps: config.proxiesStyleProps.copyWith(
+    type: ProxiesType.tab,
+    cardType: ProxyCardType.compact,
+  ),
+);
 
 List<String> _replacing(List<String> hosts, Map<String, List<String>> former) {
   if (!hosts.any(former.containsKey)) {

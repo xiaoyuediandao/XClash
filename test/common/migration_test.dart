@@ -397,6 +397,22 @@ void main() {
         ]);
       });
 
+      test('6 moves stored proxies view to compact tab grid once', () async {
+        final configMap = _createConfigMap()
+          ..['proxiesStyleProps'] = {'type': 'list', 'cardType': 'standard'};
+        final store = _FakeMigrationStore(
+          configMap: configMap,
+          version: Migration.currentVersion,
+          upgradeVersion: 5,
+        );
+
+        final config = await Migration(store: store).run();
+
+        expect(config.proxiesStyleProps.type, ProxiesType.tab);
+        expect(config.proxiesStyleProps.cardType, ProxyCardType.compact);
+        expect(store.upgradeVersion, Migration.upgradeVersion);
+      });
+
       test('a new install only records it', () async {
         final store = _FakeMigrationStore(
           configMap: null,

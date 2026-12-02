@@ -593,6 +593,35 @@ Map<String, dynamic> nodePoolFastProviderDefinition(String path) {
   };
 }
 
+const nodePoolExpectedGroupNames = {
+  nodePoolSelectGroup,
+  nodePoolBestGroup,
+  nodePoolBalancedGroup,
+  nodePoolStripeGroup,
+  nodePoolFailoverGroup,
+  nodePoolDirectGroup,
+};
+
+bool isHealthyNodePoolGroups(List<ProxyGroup> groups) {
+  if (groups.length != nodePoolExpectedGroupNames.length) {
+    return false;
+  }
+  final byName = {for (final group in groups) group.name: group};
+  if (!byName.keys.toSet().containsAll(nodePoolExpectedGroupNames)) {
+    return false;
+  }
+  final select = byName[nodePoolSelectGroup]!;
+  final best = byName[nodePoolBestGroup]!;
+  final balanced = byName[nodePoolBalancedGroup]!;
+  final stripe = byName[nodePoolStripeGroup]!;
+  final failover = byName[nodePoolFailoverGroup]!;
+  return (select.use?.contains(kNodePoolAllProvider) ?? false) &&
+      (best.use?.contains(kNodePoolAllProvider) ?? false) &&
+      (balanced.use?.contains(kNodePoolFastProvider) ?? false) &&
+      (stripe.use?.contains(kNodePoolFastProvider) ?? false) &&
+      (failover.use?.contains(kNodePoolAllProvider) ?? false);
+}
+
 List<ProxyGroup> buildNodePoolProxyGroups({required int Function() nextId}) {
   return [
     ProxyGroup(
