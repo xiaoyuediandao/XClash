@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.10.0 (2026-12-02)
+
+**Features**
+
+- **profiles** Add unified multi-protocol Node Pool with incremental append, deduplication, fast-tier concurrent load balancing, and dead-node quarantine (e98942b)
+
+**Bug Fixes**
+
+- **profiles** Switch active profile on link, file, and custom imports and route geolocation-!cn domains over proxy before GEOIP CN (b5f2929)
+
 ## v0.9.11 (2026-12-02)
 
 **Bug Fixes**

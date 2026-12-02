@@ -2,6 +2,34 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.10.0",
+      "tag": "v0.10.0",
+      "date": "2026-12-02",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "feat",
+          "entries": [
+            {
+              "id": "e98942b",
+              "scope": "profiles",
+              "text": "Add unified multi-protocol Node Pool with incremental append, deduplication, fast-tier concurrent load balancing, and dead-node quarantine"
+            }
+          ]
+        },
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "b5f2929",
+              "scope": "profiles",
+              "text": "Switch active profile on link, file, and custom imports and route geolocation-!cn domains over proxy before GEOIP CN"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.9.11",
       "tag": "v0.9.11",
       "date": "2026-12-02",
