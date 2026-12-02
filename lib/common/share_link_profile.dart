@@ -91,19 +91,13 @@ const Map<String, Object?> _shareLinkDnsConfig = {
     'https://dns.alidns.com/dns-query',
   ],
   'nameserver-policy': {
-    'geosite:gfw': [
-      'https://1.1.1.1/dns-query',
-      'https://8.8.8.8/dns-query',
-    ],
+    'geosite:gfw': ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query'],
   },
   'nameserver': [
     'https://doh.pub/dns-query',
     'https://dns.alidns.com/dns-query',
   ],
-  'fallback': [
-    'https://1.1.1.1/dns-query',
-    'https://8.8.8.8/dns-query',
-  ],
+  'fallback': ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query'],
   'fallback-lazy-query': true,
   'fallback-filter': {
     'geoip': true,

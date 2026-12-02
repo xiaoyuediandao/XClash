@@ -449,8 +449,8 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 	}
 	rulePattern := regexp.MustCompile(`(?m)^\s*'([^']+)',\s*$`)
 	matches := rulePattern.FindAllStringSubmatch(string(dartSrc)[idx+len(marker):], -1)
-	if len(matches) != 784 {
-		t.Fatalf("parsed %d rules from share_link_profile.dart, want 784", len(matches))
+	if len(matches) != 783 {
+		t.Fatalf("parsed %d rules from share_link_profile.dart, want 783", len(matches))
 	}
 	rules := make([]string, 0, len(matches))
 	for _, m := range matches {
@@ -460,7 +460,8 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 	doc := map[string]any{
 		"dns": map[string]any{
 			"enable":        true,
-			"ipv6":          true,
+			"ipv6":          false,
+			"respect-rules": true,
 			"enhanced-mode": "fake-ip",
 			"fake-ip-range": "198.18.0.1/16",
 			"default-nameserver": []string{
@@ -475,10 +476,21 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 				"https://doh.pub/dns-query",
 				"https://dns.alidns.com/dns-query",
 			},
+			"nameserver-policy": map[string]any{
+				"geosite:gfw": []string{
+					"https://1.1.1.1/dns-query",
+					"https://8.8.8.8/dns-query",
+				},
+			},
 			"nameserver": []string{
 				"https://doh.pub/dns-query",
 				"https://dns.alidns.com/dns-query",
 			},
+			"fallback": []string{
+				"https://1.1.1.1/dns-query",
+				"https://8.8.8.8/dns-query",
+			},
+			"fallback-lazy-query": true,
 		},
 		"proxies": []map[string]any{
 			{
@@ -536,8 +548,8 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadConfigWithBase: %v", err)
 	}
-	if len(cfg.Rules) != 785 {
-		t.Fatalf("merged rules = %d, want 785", len(cfg.Rules))
+	if len(cfg.Rules) != 784 {
+		t.Fatalf("merged rules = %d, want 784", len(cfg.Rules))
 	}
 	if got := cfg.Proxies["🚀 节点选择"].Adapter().(interface{ Now() string }).Now(); got != "Node-Primary" {
 		t.Errorf("🚀 节点选择 default = %q, want Node-Primary", got)
@@ -568,8 +580,12 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 		{host: "www.bilibili.com", want: "🎯 全球直连"},
 		{host: "www.12306.cn", want: "🎯 全球直连"},
 		{host: "www.apple.com", want: "🎯 全球直连"},
+		{host: "music.163.com", ip: "59.111.160.195", want: "🎯 全球直连"},
+		{host: "cf-ns.com", ip: "1.0.0.1", want: "🚀 节点选择"},
+		{host: "api-ipv4.ip.sb", want: "🚀 节点选择"},
 		{host: "news-client-search.apple.com", want: "🚀 节点选择"},
 		{host: "www.google.com", want: "🚀 节点选择"},
+		{host: "www.youtube.com", want: "🚀 节点选择"},
 		{host: "github.com", want: "🚀 节点选择"},
 		{host: "chatgpt.com", want: "🚀 节点选择"},
 		{host: "claude.ai", want: "🚀 节点选择"},

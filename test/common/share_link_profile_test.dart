@@ -27,10 +27,16 @@ void main() {
       expect(dns['enhanced-mode'], 'fake-ip');
       expect(dns['default-nameserver'], isNotEmpty);
       expect(dns['nameserver'], isNotEmpty);
-      expect(dns['fallback'], ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query']);
+      expect(dns['fallback'], [
+        'https://1.1.1.1/dns-query',
+        'https://8.8.8.8/dns-query',
+      ]);
       expect(dns['fallback-lazy-query'], isTrue);
       expect(dns['nameserver-policy'], {
-        'geosite:gfw': ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query'],
+        'geosite:gfw': [
+          'https://1.1.1.1/dns-query',
+          'https://8.8.8.8/dns-query',
+        ],
       });
 
       final proxies = config['proxies']! as List<Map<String, dynamic>>;
