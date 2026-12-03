@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.10.4 (2026-12-03)
+
+**Bug Fixes**
+
+- **node-pool** Sanitize legacy JSON Host headers, fix built-in provider status, and sync fast tier on proxy delay tests (74aa430)
+- **core** Unpack JSON obfsParam headers and harden Trojan/Hysteria2 share link parsing (291698f)
+
 ## v0.10.3 (2026-12-02)
 
 **Features**

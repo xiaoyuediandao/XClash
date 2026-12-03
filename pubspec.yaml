@@ -1,7 +1,7 @@
 name: fl_clash
 description: A multi-platform proxy client based on ClashMeta, simple and easy to use, open-source and ad-free.
 publish_to: 'none'
-version: 0.10.3+2026120217
+version: 0.10.4+2026120301
 environment:
   sdk: '>=3.10.0 <4.0.0'
   flutter: '>=3.50.0'
