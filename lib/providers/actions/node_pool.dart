@@ -405,11 +405,16 @@ class NodePoolAction extends _$NodePoolAction {
     await _hotReloadCoreProviders(allYaml, fastYaml);
   }
 
-  Future<List<Map<String, dynamic>>> _validateAccepted(
-    List<Map<String, dynamic>> candidates,
-  ) async {
+  Future<
+    ({List<Map<String, dynamic>> accepted, int rejected, String? firstError})
+  >
+  _validateAccepted(List<Map<String, dynamic>> candidates) async {
     if (candidates.isEmpty) {
-      return const [];
+      return (
+        accepted: const <Map<String, dynamic>>[],
+        rejected: 0,
+        firstError: null,
+      );
     }
     final sanitized = [
       for (final item in candidates)
@@ -417,24 +422,33 @@ class NodePoolAction extends _$NodePoolAction {
     ];
     final issues = await _core.validateProxies(sanitized);
     final valid = <Map<String, dynamic>>[];
+    var rejected = 0;
     String? firstError;
     for (final (index, item) in candidates.indexed) {
       final err = issues[index] ?? '';
       if (err.isEmpty) {
         valid.add(item);
       } else {
+        rejected++;
         firstError ??= err;
       }
     }
     if (valid.isEmpty && firstError != null) {
       throw MessageException(firstError);
     }
-    return valid;
+    if (rejected > 0) {
+      commonPrint.log(
+        'node pool rejected $rejected invalid candidate(s): $firstError',
+        logLevel: LogLevel.warning,
+      );
+    }
+    return (accepted: valid, rejected: rejected, firstError: firstError);
   }
 
-  Future<List<Map<String, dynamic>>> _decodeSubscriptionBytes(
-    Uint8List rawBytes,
-  ) async {
+  Future<
+    ({List<Map<String, dynamic>> accepted, int rejected, String? firstError})
+  >
+  _decodeSubscriptionBytes(Uint8List rawBytes) async {
     final bytes = decompressUnlabeled(rawBytes);
     final text = utf8.decode(bytes, allowMalformed: true);
     final classified = classifyNodePoolInput(text);
@@ -470,10 +484,15 @@ class NodePoolAction extends _$NodePoolAction {
     }
 
     final directDefinitions = <Map<String, dynamic>>[...classified.yamlProxies];
+    var undecodableLines = 0;
     if (classified.decodeLines.isNotEmpty) {
       final decoded = await _core.decodeShareLinks(classified.decodeLines);
       for (final batch in decoded) {
-        directDefinitions.addAll(batch);
+        if (batch.isEmpty) {
+          undecodableLines++;
+        } else {
+          directDefinitions.addAll(batch);
+        }
       }
     }
 
@@ -486,12 +505,16 @@ class NodePoolAction extends _$NodePoolAction {
     var totalUpdated = 0;
     var totalSkipped = 0;
     var totalRemoved = 0;
+    var totalRejected = undecodableLines;
+    String? firstRejectedReason;
 
     if (directDefinitions.isNotEmpty) {
-      final accepted = await _validateAccepted(directDefinitions);
+      final validation = await _validateAccepted(directDefinitions);
+      totalRejected += validation.rejected;
+      firstRejectedReason ??= validation.firstError;
       final merged = mergeIntoNodePool(
         existing: working,
-        incoming: accepted,
+        incoming: validation.accepted,
         source: sourceOverride,
       );
       working = merged.next;
@@ -505,12 +528,14 @@ class NodePoolAction extends _$NodePoolAction {
       final fetched = await _decodeSubscriptionBytes(
         response.data ?? Uint8List(0),
       );
-      if (fetched.isEmpty) {
+      if (fetched.accepted.isEmpty) {
         throw MessageException(currentAppLocalizations.shareLinksInvalid);
       }
+      totalRejected += fetched.rejected;
+      firstRejectedReason ??= fetched.firstError;
       final merged = mergeIntoNodePool(
         existing: working,
-        incoming: fetched,
+        incoming: fetched.accepted,
         source: url,
         reconcileSource: true,
       );
@@ -537,6 +562,8 @@ class NodePoolAction extends _$NodePoolAction {
       updated: totalUpdated,
       skipped: totalSkipped,
       removed: totalRemoved,
+      rejected: totalRejected,
+      firstRejectedReason: firstRejectedReason,
     );
   }
 
@@ -564,7 +591,7 @@ class NodePoolAction extends _$NodePoolAction {
         ? 'file:${fileName.trim()}'
         : null;
     final decoded = await _decodeSubscriptionBytes(bytes);
-    if (decoded.isEmpty) {
+    if (decoded.accepted.isEmpty) {
       final text = utf8.decode(
         decompressUnlabeled(bytes),
         allowMalformed: true,
@@ -578,7 +605,7 @@ class NodePoolAction extends _$NodePoolAction {
     final existing = await _currentProxies();
     final merged = mergeIntoNodePool(
       existing: existing,
-      incoming: decoded,
+      incoming: decoded.accepted,
       source: sourceTag,
     );
     await _persistProxies(merged.next);
@@ -586,7 +613,15 @@ class NodePoolAction extends _$NodePoolAction {
       activate: activatePoolProfile,
       proxiesOverride: merged.next,
     );
-    return merged;
+    return NodePoolMergeResult(
+      next: merged.next,
+      added: merged.added,
+      updated: merged.updated,
+      skipped: merged.skipped,
+      removed: merged.removed,
+      rejected: decoded.rejected,
+      firstRejectedReason: decoded.firstError,
+    );
   }
 
   Future<NodePoolMergeResult> refreshSubscription(String url) async {
@@ -599,19 +634,27 @@ class NodePoolAction extends _$NodePoolAction {
       final fetched = await _decodeSubscriptionBytes(
         response.data ?? Uint8List(0),
       );
-      if (fetched.isEmpty) {
+      if (fetched.accepted.isEmpty) {
         throw MessageException(currentAppLocalizations.shareLinksInvalid);
       }
       final existing = await _currentProxies();
       final merged = mergeIntoNodePool(
         existing: existing,
-        incoming: fetched,
+        incoming: fetched.accepted,
         source: url,
         reconcileSource: true,
       );
       await _persistProxies(merged.next);
       await syncPoolProviders(proxiesOverride: merged.next);
-      return merged;
+      return NodePoolMergeResult(
+        next: merged.next,
+        added: merged.added,
+        updated: merged.updated,
+        skipped: merged.skipped,
+        removed: merged.removed,
+        rejected: fetched.rejected,
+        firstRejectedReason: fetched.firstError,
+      );
     } finally {
       if (ref.mounted) {
         syncing.stop(url);
@@ -751,7 +794,10 @@ class NodePoolAction extends _$NodePoolAction {
     await ensureMasterPoolProfile(activate: false, proxiesOverride: nextList);
   }
 
-  Future<void> syncMeasuredDelays(Map<String, int> delaysByName) async {
+  Future<void> syncMeasuredDelays(
+    Map<String, int> delaysByName, {
+    bool allowAutoQuarantine = false,
+  }) async {
     if (delaysByName.isEmpty || !ref.mounted) {
       return;
     }
@@ -772,6 +818,7 @@ class NodePoolAction extends _$NodePoolAction {
     final summary = applyBatchProbeResults(
       proxies: proxies,
       resultsById: resultsById,
+      allowAutoQuarantine: allowAutoQuarantine,
     );
     await _persistProxies(summary.next);
     await syncPoolProviders(proxiesOverride: summary.next);

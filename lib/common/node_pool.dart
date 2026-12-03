@@ -65,6 +65,8 @@ class NodePoolMergeResult {
     this.updated = 0,
     this.skipped = 0,
     this.removed = 0,
+    this.rejected = 0,
+    this.firstRejectedReason,
   });
 
   final List<CustomProxy> next;
@@ -72,6 +74,8 @@ class NodePoolMergeResult {
   final int updated;
   final int skipped;
   final int removed;
+  final int rejected;
+  final String? firstRejectedReason;
 
   bool get hasChanges => added > 0 || updated > 0 || removed > 0;
 }
@@ -967,6 +971,7 @@ ProfileOverrides buildNodePoolProfileOverrides() {
 BatchProbeSummary applyBatchProbeResults({
   required List<CustomProxy> proxies,
   required Map<int, int> resultsById,
+  bool allowAutoQuarantine = true,
 }) {
   final networkHealthy = resultsById.values.any((delay) => delay > 0);
   var aliveCount = 0;
@@ -991,7 +996,9 @@ BatchProbeSummary applyBatchProbeResults({
       }
       final nextFailCount = proxy.failCount + 1;
       final shouldQuarantine =
-          proxy.enabled && nextFailCount >= kNodePoolQuarantineFailures;
+          allowAutoQuarantine &&
+          proxy.enabled &&
+          nextFailCount >= kNodePoolQuarantineFailures;
       if (shouldQuarantine) {
         autoQuarantinedCount++;
       }

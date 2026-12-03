@@ -853,6 +853,68 @@ void main() {
       expect(fastYaml, contains('Fast-Node'));
       expect(fastYaml, isNot(contains('Dead-Node')));
       expect(fastYaml, isNot(contains('Slow-Node')));
+
+      // Repeated proxy-page delay tests must not silently auto-quarantine nodes.
+      for (var i = 0; i < kNodePoolQuarantineFailures; i++) {
+        await action.syncMeasuredDelays({'Fast-Node': 85, 'Dead-Node': -1});
+      }
+      final afterRepeated = await db.customProxiesDao.query().get();
+      final deadAfter = afterRepeated.firstWhere((p) => p.name == 'Dead-Node');
+      expect(deadAfter.enabled, isTrue);
+      expect(
+        deadAfter.failCount,
+        greaterThanOrEqualTo(kNodePoolQuarantineFailures),
+      );
+    },
+  );
+
+  test(
+    'appendInput reports partial rejected count when some candidates fail validation',
+    () async {
+      final (
+        :container,
+        :core,
+        db: _,
+        writtenFiles: _,
+        providersNotifier: _,
+        proxiesAction: _,
+        setupAction: _,
+      ) = await buildRealDatabaseHarness();
+
+      when(() => core.decodeShareLinks(any())).thenAnswer(
+        (_) async => [
+          [
+            {
+              'name': 'Valid-Node',
+              'type': 'vless',
+              'server': 'ok.example.com',
+              'port': 443,
+              'uuid': '00000000-0000-0000-0000-000000000101',
+            },
+          ],
+          [
+            {
+              'name': 'Broken-Node',
+              'type': 'hysteria2',
+              'server': 'bad host',
+              'port': 443,
+            },
+          ],
+        ],
+      );
+      when(
+        () => core.validateProxies(any()),
+      ).thenAnswer((_) async => {1: 'invalid proxy server: "bad host"'});
+
+      final result = await container
+          .read(nodePoolActionProvider.notifier)
+          .appendInput(
+            'vless://a@ok.example.com:443#Valid-Node\nhy2://x@bad#Broken-Node',
+          );
+
+      expect(result.added, 1);
+      expect(result.rejected, 1);
+      expect(result.firstRejectedReason, contains('invalid proxy server'));
     },
   );
 }

@@ -48,7 +48,6 @@ Map<String, Object?> buildShareLinkProfileConfig(
     proxyNames.add(name);
   }
   return {
-    'unified-delay': true,
     'tcp-concurrent': true,
     'dns': shareLinkDnsConfig,
     'proxies': proxies,

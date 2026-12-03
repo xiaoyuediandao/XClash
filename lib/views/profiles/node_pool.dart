@@ -237,6 +237,22 @@ List<Group> buildOfflineNodePoolGroups({
   );
 }
 
+void _showNodePoolMergeBanner(AppLocalizations l, NodePoolMergeResult result) {
+  final summary = l.nodePoolMergeSummary(
+    result.added,
+    result.updated,
+    result.skipped,
+  );
+  if (result.rejected > 0) {
+    dialogs.showBanner(
+      '$summary · ${l.delayFailed} ${result.rejected}',
+      level: BannerLevel.warning,
+    );
+    return;
+  }
+  dialogs.showBanner(summary, level: BannerLevel.success);
+}
+
 Future<NodePoolMergeResult?> showAddToNodePoolDialog(
   BuildContext context,
   WidgetRef ref,
@@ -246,11 +262,7 @@ Future<NodePoolMergeResult?> showAddToNodePoolDialog(
     child: _AddToNodePoolDialog(ref: ref),
   );
   if (result != null && context.mounted) {
-    final l = context.appLocalizations;
-    dialogs.showBanner(
-      l.nodePoolMergeSummary(result.added, result.updated, result.skipped),
-      level: BannerLevel.success,
-    );
+    _showNodePoolMergeBanner(context.appLocalizations, result);
   }
   return result;
 }
@@ -271,10 +283,7 @@ Future<NodePoolMergeResult?> pasteClipboardIntoNodePool(
         .read(nodePoolActionProvider.notifier)
         .appendInput(raw);
     if (context.mounted) {
-      dialogs.showBanner(
-        l.nodePoolMergeSummary(merged.added, merged.updated, merged.skipped),
-        level: BannerLevel.success,
-      );
+      _showNodePoolMergeBanner(l, merged);
     }
     return merged;
   } catch (error) {
@@ -294,11 +303,7 @@ Future<NodePoolMergeResult?> importFileIntoNodePool(
     if (merged == null || !context.mounted) {
       return merged;
     }
-    final l = context.appLocalizations;
-    dialogs.showBanner(
-      l.nodePoolMergeSummary(merged.added, merged.updated, merged.skipped),
-      level: BannerLevel.success,
-    );
+    _showNodePoolMergeBanner(context.appLocalizations, merged);
     return merged;
   } catch (error) {
     await dialogs.showAlert(message: TextSpan(text: compactError(error)));
@@ -363,11 +368,7 @@ Future<void> scanQrIntoNodePool(BuildContext context, WidgetRef ref) async {
   }
   try {
     final merged = await action.appendInput(raw);
-    final l = currentAppLocalizations;
-    dialogs.showBanner(
-      l.nodePoolMergeSummary(merged.added, merged.updated, merged.skipped),
-      level: BannerLevel.success,
-    );
+    _showNodePoolMergeBanner(currentAppLocalizations, merged);
   } catch (error) {
     await dialogs.showAlert(message: TextSpan(text: compactError(error)));
   }

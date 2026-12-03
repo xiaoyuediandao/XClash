@@ -20,7 +20,7 @@ void main() {
         },
       ]);
 
-      expect(config['unified-delay'], isTrue);
+      expect(config.containsKey('unified-delay'), isFalse);
       expect(config['tcp-concurrent'], isTrue);
 
       final dns = config['dns']! as Map<String, Object?>;

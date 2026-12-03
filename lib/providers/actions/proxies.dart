@@ -311,10 +311,11 @@ class ProxiesAction extends _$ProxiesAction {
     dialogs.showBanner(appLocalizations.addedToLocalProxies(name));
   }
 
-  Future<void> proxyDelayTest(Proxy proxy, [String? testUrl]) {
-    return _runDelayTests([
+  Future<void> proxyDelayTest(Proxy proxy, [String? testUrl]) async {
+    await _runDelayTests([
       (proxies: [proxy], testUrl: testUrl),
     ]);
+    await _syncPoolDelays([proxy], testUrl);
   }
 
   Future<void> delayTest(List<Proxy> proxies, [String? testUrl]) async {
@@ -327,6 +328,43 @@ class ProxiesAction extends _$ProxiesAction {
       for (final group in groups) (proxies: group.all, testUrl: group.testUrl),
     ]);
     ref.read(sortNumProvider.notifier).add();
+  }
+
+  Future<void> _syncPoolDelays(
+    Iterable<Proxy> targets,
+    String? fallbackTestUrl,
+  ) async {
+    if (!ref.mounted) {
+      return;
+    }
+    final poolTargets = [
+      for (final proxy in targets)
+        if (nodePoolProviderNames.contains(proxy.providerName)) proxy,
+    ];
+    if (poolTargets.isEmpty) {
+      return;
+    }
+    final effectiveTestUrl = ref.read(realTestUrlProvider(fallbackTestUrl));
+    final liveMap =
+        ref.read(delayDataSourceProvider)[effectiveTestUrl] ??
+        const <String, int?>{};
+    final delaysByName = <String, int>{
+      for (final proxy in poolTargets)
+        if (liveMap[proxy.name] != null) proxy.name: liveMap[proxy.name]!,
+    };
+    if (delaysByName.isEmpty) {
+      return;
+    }
+    try {
+      await ref
+          .read(nodePoolActionProvider.notifier)
+          .syncMeasuredDelays(delaysByName, allowAutoQuarantine: false);
+    } catch (error) {
+      commonPrint.log(
+        'node pool fast-tier sync after delay test failed: $error',
+        logLevel: LogLevel.warning,
+      );
+    }
   }
 
   Future<void> delayTestPageGroup(
@@ -349,33 +387,8 @@ class ProxiesAction extends _$ProxiesAction {
           .whereMatches(query, (proxy) => proxy.searchFields)
           .toList();
       await delayTest(targets, group.testUrl);
-      if (ref.mounted &&
-          nodePoolExpectedGroupNames.contains(groupName) &&
-          targets.any(
-            (proxy) => nodePoolProviderNames.contains(proxy.providerName),
-          )) {
-        final effectiveTestUrl = ref.read(realTestUrlProvider(group.testUrl));
-        final liveMap =
-            ref.read(delayDataSourceProvider)[effectiveTestUrl] ??
-            const <String, int?>{};
-        final delaysByName = <String, int>{
-          for (final proxy in targets)
-            if (nodePoolProviderNames.contains(proxy.providerName) &&
-                liveMap[proxy.name] != null)
-              proxy.name: liveMap[proxy.name]!,
-        };
-        if (delaysByName.isNotEmpty) {
-          try {
-            await ref
-                .read(nodePoolActionProvider.notifier)
-                .syncMeasuredDelays(delaysByName);
-          } catch (error) {
-            commonPrint.log(
-              'node pool fast-tier sync after delay test failed: $error',
-              logLevel: LogLevel.warning,
-            );
-          }
-        }
+      if (nodePoolExpectedGroupNames.contains(groupName)) {
+        await _syncPoolDelays(targets, group.testUrl);
       }
     } finally {
       testing.stop(groupName);
