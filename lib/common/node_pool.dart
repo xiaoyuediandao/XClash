@@ -553,11 +553,209 @@ List<CustomProxy> selectFastTierProxies(
   return enabledList.take(math.min(4, enabledList.length)).toList();
 }
 
-String buildNodePoolProviderYaml(Iterable<CustomProxy> proxies) {
-  final definitions = [
+({String host, Map<String, String> headers}) _unpackJsonHost(String raw) {
+  final trimmed = raw.trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) {
+    return (host: trimmed, headers: const {});
+  }
+  try {
+    final decoded = jsonDecode(trimmed);
+    if (decoded is! Map) {
+      return (host: trimmed, headers: const {});
+    }
+    var host = '';
+    final headers = <String, String>{};
+    for (final entry in decoded.entries) {
+      final key = entry.key.toString().trim();
+      final value = entry.value;
+      String? text;
+      if (value is String && value.trim().isNotEmpty) {
+        text = value.trim();
+      } else if (value is List) {
+        for (final item in value) {
+          if (item is String && item.trim().isNotEmpty) {
+            text = item.trim();
+            break;
+          }
+        }
+      }
+      if (key.isEmpty || text == null) {
+        continue;
+      }
+      if (key.toLowerCase() == 'host') {
+        if (host.isEmpty) {
+          host = text;
+        }
+      } else {
+        headers[key] = text;
+      }
+    }
+    if (host.isNotEmpty || headers.isNotEmpty) {
+      return (host: host, headers: headers);
+    }
+  } catch (_) {}
+  return (host: trimmed, headers: const {});
+}
+
+({Map<String, dynamic> definition, bool changed}) sanitizeStoredProxyDefinition(
+  Map<String, dynamic> raw,
+) {
+  final def = _plainStringDynamicMap(raw);
+  var changed = false;
+
+  void repairSingleHostField(String optsKey, String fieldKey) {
+    final opts = def[optsKey];
+    if (opts is! Map) {
+      return;
+    }
+    final map = Map<String, dynamic>.from(opts);
+    final val = map[fieldKey];
+    if (val is String && val.trim().startsWith('{')) {
+      final unpacked = _unpackJsonHost(val);
+      if (unpacked.host.isNotEmpty && unpacked.host != val) {
+        map[fieldKey] = unpacked.host;
+        def[optsKey] = map;
+        changed = true;
+      }
+    } else if (val is List) {
+      var listChanged = false;
+      final nextList = [
+        for (final item in val)
+          if (item is String && item.trim().startsWith('{'))
+            (() {
+              final unpacked = _unpackJsonHost(item);
+              if (unpacked.host.isNotEmpty && unpacked.host != item) {
+                listChanged = true;
+                return unpacked.host;
+              }
+              return item;
+            })()
+          else
+            item,
+      ];
+      if (listChanged) {
+        map[fieldKey] = nextList;
+        def[optsKey] = map;
+        changed = true;
+      }
+    }
+  }
+
+  void repairHeaderHost(String optsKey, {required bool listValues}) {
+    final opts = def[optsKey];
+    if (opts is! Map) {
+      return;
+    }
+    final map = Map<String, dynamic>.from(opts);
+    final rawHeaders = map['headers'];
+    if (rawHeaders is! Map) {
+      return;
+    }
+    final headers = Map<String, dynamic>.from(rawHeaders);
+    String? hostKey;
+    for (final key in headers.keys) {
+      if (key.toLowerCase() == 'host') {
+        hostKey = key;
+        break;
+      }
+    }
+    if (hostKey == null) {
+      return;
+    }
+    final rawVal = headers[hostKey];
+    String? candidate;
+    if (rawVal is String) {
+      candidate = rawVal;
+    } else if (rawVal is List && rawVal.isNotEmpty && rawVal.first is String) {
+      candidate = rawVal.first as String;
+    }
+    if (candidate == null || !candidate.trim().startsWith('{')) {
+      return;
+    }
+    final unpacked = _unpackJsonHost(candidate);
+    if (unpacked.host.isEmpty && unpacked.headers.isEmpty) {
+      return;
+    }
+    if (unpacked.host.isNotEmpty) {
+      headers[hostKey] = listValues ? [unpacked.host] : unpacked.host;
+    } else {
+      headers.remove(hostKey);
+    }
+    for (final entry in unpacked.headers.entries) {
+      headers[entry.key] = listValues ? [entry.value] : entry.value;
+    }
+    map['headers'] = headers;
+    def[optsKey] = map;
+    changed = true;
+  }
+
+  repairHeaderHost('ws-opts', listValues: false);
+  repairHeaderHost('http-opts', listValues: true);
+  repairHeaderHost('xhttp-opts', listValues: false);
+  repairSingleHostField('h2-opts', 'host');
+  repairSingleHostField('xhttp-opts', 'host');
+  repairSingleHostField('plugin-opts', 'host');
+  repairSingleHostField('obfs-opts', 'host');
+
+  return (definition: changed ? def : raw, changed: changed);
+}
+
+List<CustomProxy> sortProxiesByDelay(
+  Iterable<CustomProxy> proxies, {
+  Map<String, int?> liveDelays = const {},
+}) {
+  final indexed = proxies.toList().indexed.toList();
+  int rankOf(CustomProxy proxy) {
+    final delay = liveDelays.containsKey(proxy.name)
+        ? liveDelays[proxy.name]
+        : proxy.lastDelay;
+    if (delay != null && delay > 0) {
+      return 0;
+    }
+    if (delay == null && proxy.failCount == 0) {
+      return 1;
+    }
+    return 2;
+  }
+
+  int delayOf(CustomProxy proxy) {
+    final delay = liveDelays.containsKey(proxy.name)
+        ? liveDelays[proxy.name]
+        : proxy.lastDelay;
+    return (delay != null && delay > 0) ? delay : 1 << 30;
+  }
+
+  indexed.sort((a, b) {
+    final rankDiff = rankOf(a.$2).compareTo(rankOf(b.$2));
+    if (rankDiff != 0) {
+      return rankDiff;
+    }
+    final delayDiff = delayOf(a.$2).compareTo(delayOf(b.$2));
+    if (delayDiff != 0) {
+      return delayDiff;
+    }
+    return a.$1.compareTo(b.$1);
+  });
+  return [for (final item in indexed) item.$2];
+}
+
+String buildNodePoolProviderYaml(
+  Iterable<CustomProxy> proxies, {
+  Map<String, int?> liveDelays = const {},
+  bool sortByDelay = false,
+}) {
+  final enabled = [
     for (final proxy in proxies)
-      if (proxy.enabled)
-        Map<String, dynamic>.from(proxy.definition)..remove('dialer-proxy'),
+      if (proxy.enabled) proxy,
+  ];
+  final ordered = sortByDelay
+      ? sortProxiesByDelay(enabled, liveDelays: liveDelays)
+      : enabled;
+  final definitions = [
+    for (final proxy in ordered)
+      Map<String, dynamic>.from(
+        sanitizeStoredProxyDefinition(proxy.definition).definition,
+      )..remove('dialer-proxy'),
   ];
   if (definitions.isEmpty) {
     definitions.add({'name': nodePoolFallbackProxyName, 'type': 'reject'});

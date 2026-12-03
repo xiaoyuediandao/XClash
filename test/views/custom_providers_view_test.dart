@@ -414,4 +414,29 @@ void main() {
     final l = currentAppLocalizations;
     expect(find.text(l.nullTip(l.providers)), findsOneWidget);
   });
+
+  testWidgets('built-in node pool providers render healthy without error', (
+    tester,
+  ) async {
+    await pumpView(
+      tester,
+      groups: const [
+        ProxyGroup(
+          id: 1,
+          name: nodePoolSelectGroup,
+          type: GroupType.Selector,
+          use: [kNodePoolAllProvider, kNodePoolFastProvider],
+        ),
+      ],
+    );
+
+    expect(find.text(kNodePoolAllProvider), findsOneWidget);
+    expect(find.text(kNodePoolFastProvider), findsOneWidget);
+    expect(find.byType(InfoMessageButton), findsNothing);
+    for (final item in tester.widgetList<DecorationListItem>(
+      find.byType(DecorationListItem),
+    )) {
+      expect(item.invalid, isFalse);
+    }
+  });
 }

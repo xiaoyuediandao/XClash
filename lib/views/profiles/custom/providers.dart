@@ -8,6 +8,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/profiles/custom/members.dart';
+import 'package:fl_clash/views/profiles/node_pool.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,6 +34,23 @@ class CustomProvidersView extends ConsumerWidget {
           in ref.watch(clashProvidersProvider).value ?? const <ClashProvider>[])
         provider.label: provider,
     };
+    final poolProxies =
+        ref.watch(customProxiesProvider).value ?? const <CustomProxy>[];
+    final testUrl = ref.watch(
+      patchClashConfigProvider.select((state) => state.testUrl),
+    );
+    final liveDelays = ref
+        .watch(
+          delayDataSourceProvider.select(
+            (state) => SelectValue(state[testUrl] ?? const <String, int?>{}),
+          ),
+        )
+        .value;
+    final activePoolCount = poolProxies.where((item) => item.enabled).length;
+    final fastPoolCount = selectFastTierProxies(
+      poolProxies,
+      liveDelays: liveDelays,
+    ).length;
     return Scaffold(
       title: appLocalizations.providers,
       body: NullStatusSwitcher(
@@ -51,13 +69,21 @@ class CustomProvidersView extends ConsumerWidget {
               title: appLocalizations.proxies,
               items: [
                 for (final name in proxy)
-                  _ProxyProviderItem(
-                    profileId: profileId,
-                    name: name,
-                    profile: profiles[name],
-                    invalid:
-                        data != null && !data.proxyProviders.contains(name),
-                  ),
+                  if (nodePoolProviderNames.contains(name))
+                    _NodePoolProviderItem(
+                      name: name,
+                      count: name == kNodePoolFastProvider
+                          ? fastPoolCount
+                          : activePoolCount,
+                    )
+                  else
+                    _ProxyProviderItem(
+                      profileId: profileId,
+                      name: name,
+                      profile: profiles[name],
+                      invalid:
+                          data != null && !data.proxyProviders.contains(name),
+                    ),
               ],
             ),
             generateSection(
@@ -73,6 +99,36 @@ class CustomProvidersView extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _NodePoolProviderItem extends StatelessWidget {
+  final String name;
+  final int count;
+
+  const _NodePoolProviderItem({required this.name, required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.appLocalizations;
+    final kind = name == kNodePoolFastProvider
+        ? l.nodePoolFilterFast
+        : l.nodePool;
+    return DecorationListItem(
+      onPressed: () => pushNestedPage<void>(context, const NodePoolView()),
+      title: TooltipText(
+        text: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+      subtitle: Text(
+        '$kind · ${l.proxiesCount(count, count.compact)}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: GlyphIcon(
+        AppGlyphs.chevronForward,
+        color: context.colorScheme.onSurfaceVariant,
       ),
     );
   }

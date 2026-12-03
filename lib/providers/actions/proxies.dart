@@ -345,10 +345,38 @@ class ProxiesAction extends _$ProxiesAction {
       final query = SearchQuery(
         matchSearch ? ref.read(queryProvider(QueryTag.proxies)) : '',
       );
-      await delayTest(
-        group.all.whereMatches(query, (proxy) => proxy.searchFields).toList(),
-        group.testUrl,
-      );
+      final targets = group.all
+          .whereMatches(query, (proxy) => proxy.searchFields)
+          .toList();
+      await delayTest(targets, group.testUrl);
+      if (ref.mounted &&
+          nodePoolExpectedGroupNames.contains(groupName) &&
+          targets.any(
+            (proxy) => nodePoolProviderNames.contains(proxy.providerName),
+          )) {
+        final effectiveTestUrl = ref.read(realTestUrlProvider(group.testUrl));
+        final liveMap =
+            ref.read(delayDataSourceProvider)[effectiveTestUrl] ??
+            const <String, int?>{};
+        final delaysByName = <String, int>{
+          for (final proxy in targets)
+            if (nodePoolProviderNames.contains(proxy.providerName) &&
+                liveMap[proxy.name] != null)
+              proxy.name: liveMap[proxy.name]!,
+        };
+        if (delaysByName.isNotEmpty) {
+          try {
+            await ref
+                .read(nodePoolActionProvider.notifier)
+                .syncMeasuredDelays(delaysByName);
+          } catch (error) {
+            commonPrint.log(
+              'node pool fast-tier sync after delay test failed: $error',
+              logLevel: LogLevel.warning,
+            );
+          }
+        }
+      }
     } finally {
       testing.stop(groupName);
     }

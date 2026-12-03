@@ -635,4 +635,153 @@ void main() {
       expect(container.read(nodePoolTestingProvider), isEmpty);
     },
   );
+
+  test(
+    'repairCorruptedMasterPoolProfiles sanitizes legacy JSON ws-opts Host header in place',
+    () async {
+      final (
+        :container,
+        core: _,
+        :db,
+        :writtenFiles,
+        providersNotifier: _,
+        proxiesAction: _,
+        setupAction: _,
+      ) = await buildRealDatabaseHarness(
+        initialProxies: const [
+          CustomProxy(
+            id: 605,
+            definition: {
+              'name': 'CF-WS-Legacy',
+              'type': 'vless',
+              'server': 'cfnew.example.com',
+              'port': 443,
+              'uuid': '00000000-0000-0000-0000-000000000005',
+              'network': 'ws',
+              'tls': true,
+              'ws-opts': {
+                'path': '/',
+                'headers': {
+                  'Host': '{"Host":"cfnew.example.com","X-Test":"ok"}',
+                },
+              },
+            },
+          ),
+        ],
+      );
+
+      final master =
+          Profile.custom(
+            label: currentAppLocalizations.nodePoolMasterProfileLabel,
+          ).copyWith(
+            overrides: buildNodePoolProfileOverrides(),
+            selectedMap: const {nodePoolSelectGroup: nodePoolBestGroup},
+          );
+      await db.profiles.put(master.toCompanion());
+      await db.batch((b) {
+        db.proxyGroupsDao.setProfileGroupsWithBatch(
+          master.id,
+          b,
+          buildNodePoolProxyGroups(nextId: () => snowflake.id),
+        );
+        db.rulesDao.setProfileRulesWithBatch(
+          master.id,
+          b,
+          buildNodePoolRules(nextId: () => snowflake.id),
+        );
+      });
+      container.read(profilesProvider.notifier).reorder([master]);
+      container.read(currentProfileIdProvider.notifier).value = master.id;
+
+      await container
+          .read(nodePoolActionProvider.notifier)
+          .repairCorruptedMasterPoolProfiles();
+
+      final stored = await db.customProxiesDao.query().get();
+      final wsOpts = stored.single.definition['ws-opts'] as Map;
+      final headers = wsOpts['headers'] as Map;
+      expect(headers['Host'], 'cfnew.example.com');
+      expect(headers['X-Test'], 'ok');
+      expect(writtenFiles.last.$1, isNot(contains('{"Host"')));
+      expect(writtenFiles.last.$1, contains('Host: "cfnew.example.com"'));
+    },
+  );
+
+  test(
+    'syncMeasuredDelays persists delays, orders all-pool by latency, and refreshes fast-tier',
+    () async {
+      final (
+        :container,
+        core: _,
+        :db,
+        :writtenFiles,
+        providersNotifier: _,
+        proxiesAction: _,
+        setupAction: _,
+      ) = await buildRealDatabaseHarness(
+        initialProxies: const [
+          CustomProxy(
+            id: 701,
+            definition: {
+              'name': 'Slow-Node',
+              'type': 'vless',
+              'server': 'slow.example.com',
+              'port': 443,
+              'uuid': '00000000-0000-0000-0000-000000000701',
+            },
+          ),
+          CustomProxy(
+            id: 702,
+            definition: {
+              'name': 'Dead-Node',
+              'type': 'trojan',
+              'server': 'dead.example.com',
+              'port': 443,
+              'password': 'pw',
+            },
+          ),
+          CustomProxy(
+            id: 703,
+            definition: {
+              'name': 'Fast-Node',
+              'type': 'hysteria2',
+              'server': 'fast.example.com',
+              'port': 443,
+              'password': 'pw',
+            },
+          ),
+        ],
+      );
+
+      final action = container.read(nodePoolActionProvider.notifier);
+      await action.ensureMasterPoolProfile();
+      writtenFiles.clear();
+
+      await action.syncMeasuredDelays({
+        'Slow-Node': 900,
+        'Dead-Node': -1,
+        'Fast-Node': 85,
+      });
+
+      final stored = await db.customProxiesDao.query().get();
+      final byName = {for (final item in stored) item.name: item};
+      expect(byName['Fast-Node']?.lastDelay, 85);
+      expect(byName['Slow-Node']?.lastDelay, 900);
+      expect(byName['Dead-Node']?.failCount, 1);
+
+      final allYaml = writtenFiles.last.$1;
+      final fastYaml = writtenFiles.last.$2;
+      expect(
+        allYaml.indexOf('Fast-Node'),
+        lessThan(allYaml.indexOf('Slow-Node')),
+      );
+      expect(
+        allYaml.indexOf('Slow-Node'),
+        lessThan(allYaml.indexOf('Dead-Node')),
+      );
+      expect(fastYaml, contains('Fast-Node'));
+      expect(fastYaml, isNot(contains('Dead-Node')));
+      expect(fastYaml, isNot(contains('Slow-Node')));
+    },
+  );
 }

@@ -701,11 +701,18 @@ class SetupAction extends _$SetupAction {
     }
     final options = setupState.overrides.proxyProviders;
     final proxies = <String, dynamic>{};
+    final testUrl = ref.read(patchClashConfigProvider).testUrl;
+    final liveDelays =
+        ref.read(delayDataSourceProvider)[testUrl] ?? const <String, int?>{};
     if (usedProxyProviders.contains(kNodePoolAllProvider)) {
       final allPath = await appPath.nodePoolAllPath;
-      await File(
-        allPath,
-      ).safeWriteAsString(buildNodePoolProviderYaml(setupState.appProxies));
+      await File(allPath).safeWriteAsString(
+        buildNodePoolProviderYaml(
+          setupState.appProxies,
+          liveDelays: liveDelays,
+          sortByDelay: true,
+        ),
+      );
       proxies[kNodePoolAllProvider] = {
         ...nodePoolAllProviderDefinition(allPath),
         ...?options[kNodePoolAllProvider]?.definition,
@@ -713,16 +720,17 @@ class SetupAction extends _$SetupAction {
     }
     if (usedProxyProviders.contains(kNodePoolFastProvider)) {
       final fastPath = await appPath.nodePoolFastPath;
-      final testUrl = ref.read(patchClashConfigProvider).testUrl;
-      final liveDelays =
-          ref.read(delayDataSourceProvider)[testUrl] ?? const <String, int?>{};
       final fastProxies = selectFastTierProxies(
         setupState.appProxies,
         liveDelays: liveDelays,
       );
-      await File(
-        fastPath,
-      ).safeWriteAsString(buildNodePoolProviderYaml(fastProxies));
+      await File(fastPath).safeWriteAsString(
+        buildNodePoolProviderYaml(
+          fastProxies,
+          liveDelays: liveDelays,
+          sortByDelay: true,
+        ),
+      );
       proxies[kNodePoolFastProvider] = {
         ...nodePoolFastProviderDefinition(fastPath),
         ...?options[kNodePoolFastProvider]?.definition,

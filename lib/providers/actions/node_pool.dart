@@ -156,7 +156,31 @@ class NodePoolAction extends _$NodePoolAction {
     }
 
     final currentId = ref.read(currentProfileIdProvider);
-    final proxies = proxiesOverride ?? await _currentProxies();
+    var proxies = proxiesOverride ?? await _currentProxies();
+    var sanitizedProxyCount = 0;
+    final sanitizedProxies = <CustomProxy>[];
+    for (final proxy in proxies) {
+      final result = sanitizeStoredProxyDefinition(proxy.definition);
+      if (result.changed) {
+        sanitizedProxyCount++;
+        sanitizedProxies.add(
+          proxy.copyWith(
+            definition: result.definition,
+            failCount: 0,
+            lastDelay: null,
+          ),
+        );
+      } else {
+        sanitizedProxies.add(proxy);
+      }
+    }
+    if (sanitizedProxyCount > 0) {
+      proxies = sanitizedProxies;
+      await _persistProxies(proxies);
+      commonPrint.log(
+        'node pool sanitized legacy definitions: fixed=$sanitizedProxyCount',
+      );
+    }
     final selectedCandidate = candidates
         .where((item) => item.profile.id == currentId)
         .firstOrNull;
@@ -190,7 +214,12 @@ class NodePoolAction extends _$NodePoolAction {
         target.profile.overrides.dnsOverrideKeys.isEmpty;
 
     if (!needsRepair && deleteIds.isEmpty) {
-      await _writePoolProviderFiles(proxiesOverride: proxies);
+      final (:allYaml, :fastYaml) = await _writePoolProviderFiles(
+        proxiesOverride: proxies,
+      );
+      if (sanitizedProxyCount > 0 && currentId == target.profile.id) {
+        await _hotReloadCoreProviders(allYaml, fastYaml);
+      }
       commonPrint.log(
         'node pool ready: id=${target.profile.id} proxies=${proxies.length} enabled=${proxies.where((p) => p.enabled).length}',
       );
@@ -297,9 +326,15 @@ class NodePoolAction extends _$NodePoolAction {
     final liveDelays =
         ref.read(delayDataSourceProvider)[testUrl] ?? const <String, int?>{};
 
-    final allYaml = buildNodePoolProviderYaml(proxies);
+    final allYaml = buildNodePoolProviderYaml(
+      proxies,
+      liveDelays: liveDelays,
+      sortByDelay: true,
+    );
     final fastYaml = buildNodePoolProviderYaml(
       selectFastTierProxies(proxies, liveDelays: liveDelays),
+      liveDelays: liveDelays,
+      sortByDelay: true,
     );
 
     final writer = debugPoolWriter;
@@ -711,6 +746,32 @@ class NodePoolAction extends _$NodePoolAction {
     final nextList = [...existing, created];
     await _persistProxies(nextList);
     await ensureMasterPoolProfile(activate: false, proxiesOverride: nextList);
+  }
+
+  Future<void> syncMeasuredDelays(Map<String, int> delaysByName) async {
+    if (delaysByName.isEmpty || !ref.mounted) {
+      return;
+    }
+    final proxies = await _currentProxies();
+    if (proxies.isEmpty) {
+      return;
+    }
+    final resultsById = <int, int>{};
+    for (final proxy in proxies) {
+      final measured = delaysByName[proxy.name];
+      if (measured != null) {
+        resultsById[proxy.id] = measured;
+      }
+    }
+    if (resultsById.isEmpty) {
+      return;
+    }
+    final summary = applyBatchProbeResults(
+      proxies: proxies,
+      resultsById: resultsById,
+    );
+    await _persistProxies(summary.next);
+    await syncPoolProviders(proxiesOverride: summary.next);
   }
 
   Future<BatchProbeSummary> testPoolNodes({Iterable<int>? onlyIds}) async {
