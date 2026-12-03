@@ -527,6 +527,29 @@ func TestExtendedMultiProtocolDecodersAndWireGuardConf(t *testing.T) {
 			},
 		},
 		{
+			name: "trojan tcp explicit http1.1 alpn drops conflicting utls fingerprint",
+			link: "trojan://00000000-0000-0000-0000-000000000009@tr-alpn.example.com:443?peer=tr-alpn.example.com&alpn=http/1.1&fingerprint=chrome#Trojan-ALPN",
+			want: map[string]string{
+				"name":               "Trojan-ALPN",
+				"type":               "trojan",
+				"server":             "tr-alpn.example.com",
+				"port":               "443",
+				"sni":                "tr-alpn.example.com",
+				"alpn":               "[http/1.1]",
+				"client-fingerprint": "<nil>",
+			},
+		},
+		{
+			name: "trojan tcp h2-first alpn keeps utls fingerprint",
+			link: "trojan://00000000-0000-0000-0000-000000000010@tr-h2.example.com:443?peer=tr-h2.example.com&alpn=h2,http/1.1&fingerprint=chrome#Trojan-H2",
+			want: map[string]string{
+				"name":               "Trojan-H2",
+				"type":               "trojan",
+				"alpn":               "[h2 http/1.1]",
+				"client-fingerprint": "chrome",
+			},
+		},
+		{
 			name: "ss with shadowrocket shadow-tls json",
 			link: "ss://" + srBase64("2022-blake3-aes-128-gcm:AAAAAAAAAAAAAAAAAAAAAA==@ss.example.com:443") +
 				"?shadow-tls=" + srBase64(`{"version":"3","password":"stls-pw","host":"cloud.example.com"}`) + "#SS-ShadowTLS",

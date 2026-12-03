@@ -32,7 +32,42 @@ func decodeShareLinkLine(line string) []map[string]any {
 	if err != nil || len(proxies) == 0 {
 		return []map[string]any{}
 	}
+	for _, proxy := range proxies {
+		stripConflictingUtlsFingerprint(proxy)
+	}
 	return proxies
+}
+
+func stripConflictingUtlsFingerprint(proxy map[string]any) {
+	if proxy == nil {
+		return
+	}
+	fp, _ := proxy["client-fingerprint"].(string)
+	if strings.TrimSpace(fp) == "" {
+		return
+	}
+	proxyType := strings.ToLower(strings.TrimSpace(fmt.Sprint(proxy["type"])))
+	switch proxyType {
+	case "trojan", "vless", "vmess", "anytls", "http":
+	default:
+		return
+	}
+	if reality, ok := proxy["reality-opts"].(map[string]any); ok && len(reality) > 0 {
+		return
+	}
+	network := strings.ToLower(strings.TrimSpace(proxyFields(proxy).str("network")))
+	if network != "" && network != "tcp" {
+		return
+	}
+	alpn := proxyFields(proxy).list("alpn")
+	if len(alpn) == 0 {
+		return
+	}
+	firstAlpn := strings.ToLower(strings.TrimSpace(alpn[0]))
+	if firstAlpn == "" || firstAlpn == "h2" {
+		return
+	}
+	delete(proxy, "client-fingerprint")
 }
 
 func convertShareLinkSubscription(buf []byte) ([]map[string]any, error) {
