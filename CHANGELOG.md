@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.10.6 (2026-12-03)
+
+**Bug Fixes**
+
+- **node-pool** Keep unified-delay optional, sync fast tier on single-node tests without silent quarantine, and report rejected imports (7a4d20d)
+- **core** Decode base64 Hysteria authorities, normalize cert fingerprints, and reject malformed proxy servers (8433e4d)
+
 ## v0.10.5 (2026-12-03)
 
 **Bug Fixes**

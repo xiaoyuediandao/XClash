@@ -2,6 +2,29 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.10.6",
+      "tag": "v0.10.6",
+      "date": "2026-12-03",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "7a4d20d",
+              "scope": "node-pool",
+              "text": "Keep unified-delay optional, sync fast tier on single-node tests without silent quarantine, and report rejected imports"
+            },
+            {
+              "id": "8433e4d",
+              "scope": "core",
+              "text": "Decode base64 Hysteria authorities, normalize cert fingerprints, and reject malformed proxy servers"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.10.5",
       "tag": "v0.10.5",
       "date": "2026-12-03",
