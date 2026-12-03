@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"os"
 	"strings"
 	"sync"
@@ -235,8 +236,33 @@ func handleValidateProxies(params ProxiesParams) []ValidationIssue {
 			continue
 		}
 		_ = proxy.Close()
+		if err := validateProxyServer(mapping); err != nil {
+			issues = append(issues, ValidationIssue{Index: i, Message: err.Error()})
+		}
 	}
 	return issues
+}
+
+func validateProxyServer(mapping map[string]any) error {
+	raw, exists := mapping["server"]
+	if !exists || raw == nil {
+		return nil
+	}
+	server := strings.TrimSpace(fmt.Sprint(raw))
+	if server == "" {
+		return nil
+	}
+	trimmedIP := strings.TrimSuffix(strings.TrimPrefix(server, "["), "]")
+	if net.ParseIP(trimmedIP) != nil {
+		return nil
+	}
+	if len(server) > 253 || strings.ContainsAny(server, " \t\r\n@/?#;:=+") {
+		return fmt.Errorf("invalid proxy server: %q", server)
+	}
+	if !strings.Contains(server, ".") && decodeAuthorityIfEncoded(server, true) != server {
+		return fmt.Errorf("invalid proxy server: %q", server)
+	}
+	return nil
 }
 
 // The share-link list a proxy provider also accepts, plain or base64.

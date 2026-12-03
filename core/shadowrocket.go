@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -33,9 +34,50 @@ func decodeShareLinkLine(line string) []map[string]any {
 		return []map[string]any{}
 	}
 	for _, proxy := range proxies {
+		normalizeProxyCertFingerprint(proxy)
 		stripConflictingUtlsFingerprint(proxy)
 	}
 	return proxies
+}
+
+func normalizeProxyCertFingerprint(proxy map[string]any) {
+	if proxy == nil {
+		return
+	}
+	raw, ok := proxy["fingerprint"].(string)
+	if !ok {
+		return
+	}
+	normalized := normalizeCertFingerprint(raw)
+	if normalized == "" {
+		delete(proxy, "fingerprint")
+		return
+	}
+	proxy["fingerprint"] = normalized
+}
+
+func normalizeCertFingerprint(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	lower := strings.ToLower(s)
+	for _, prefix := range []string{"sha256:", "sha256/", "sha-256:", "sha-256/"} {
+		if strings.HasPrefix(lower, prefix) {
+			s = strings.TrimSpace(s[len(prefix):])
+			break
+		}
+	}
+	compactHex := strings.NewReplacer(":", "", "-", "", " ", "").Replace(s)
+	if len(compactHex) == 64 {
+		if _, err := hex.DecodeString(compactHex); err == nil {
+			return strings.ToLower(compactHex)
+		}
+	}
+	if decoded, ok := decodeBase64Bytes(s); ok && len(decoded) == 32 {
+		return hex.EncodeToString(decoded)
+	}
+	return s
 }
 
 func stripConflictingUtlsFingerprint(proxy map[string]any) {
@@ -509,7 +551,13 @@ func decodeAuthorityIfEncoded(rawAuth string, requireAt bool) string {
 	if idx := strings.LastIndex(decoded, "@"); idx >= 0 {
 		hostPort = decoded[idx+1:]
 	}
-	if _, _, valid := splitValidHostPort(hostPort); !valid {
+	checkHostPort := hostPort
+	if comma := strings.IndexAny(hostPort, ",-"); comma > 0 {
+		if colon := strings.LastIndex(hostPort[:comma], ":"); colon > 0 {
+			checkHostPort = hostPort[:comma]
+		}
+	}
+	if _, _, valid := splitValidHostPort(checkHostPort); !valid {
 		return candidate
 	}
 	return decoded
@@ -759,7 +807,7 @@ func convertShadowsocksURI(line string, uri rawShareURI) ([]map[string]any, erro
 	if query.Get("plugin") == "" && query.Get("obfs") != "" {
 		obfs := strings.ToLower(query.Get("obfs"))
 		obfsParamHost, _ := parseObfsParam(query.Get("obfsParam"))
-		obfsHost := firstNonEmpty(obfsParamHost, query.Get("host"), query.Get("peer"), query.Get("sni"))
+		obfsHost := firstNonEmpty(obfsParamHost, query.Get("obfs-host"), query.Get("host"), query.Get("peer"), query.Get("sni"))
 		switch obfs {
 		case "http", "simple_obfs_http":
 			query.Set("plugin", "obfs-local;obfs=http;obfs-host="+obfsHost)
@@ -1002,7 +1050,12 @@ func convertHysteria2URI(line string, uri rawShareURI) ([]map[string]any, error)
 	if obfs := query.Get("obfs"); strings.EqualFold(obfs, "none") {
 		query.Del("obfs")
 	}
-	if obfsPassword := firstNonEmpty(query.Get("obfs-password"), query.Get("obfsParam")); obfsPassword != "" {
+	if obfsPassword := firstNonEmpty(
+		query.Get("obfs-password"),
+		query.Get("obfsPassword"),
+		query.Get("obfs_password"),
+		query.Get("obfsParam"),
+	); obfsPassword != "" {
 		query.Set("obfs-password", obfsPassword)
 	}
 	if val, hasInsecure := hasAnyParam(query, "insecure", "allowInsecure", "allow_insecure", "skip-cert-verify"); hasInsecure && val != "" {
@@ -1022,7 +1075,8 @@ func convertHysteria2URI(line string, uri rawShareURI) ([]map[string]any, error)
 		query.Set("down", down)
 	}
 
-	auth, ipv6Ports := splitIPv6Hysteria2Ports(uri.auth)
+	decodedAuth := decodeAuthorityIfEncoded(uri.auth, true)
+	auth, ipv6Ports := splitIPv6Hysteria2Ports(decodedAuth)
 	rebuilt := rebuildRawAuthorityURI(uri.scheme, auth, query, resolveFragment(uri))
 	proxies, err := convert.ConvertsV2Ray([]byte(rebuilt))
 	if err != nil || len(proxies) == 0 {
@@ -1063,7 +1117,8 @@ func convertHysteriaURI(line string, uri rawShareURI) ([]map[string]any, error) 
 		}
 	}
 
-	rebuilt := rebuildRawAuthorityURI("hysteria", uri.auth, query, resolveFragment(uri))
+	decodedAuth := decodeAuthorityIfEncoded(uri.auth, false)
+	rebuilt := rebuildRawAuthorityURI("hysteria", decodedAuth, query, resolveFragment(uri))
 	proxies, err := convert.ConvertsV2Ray([]byte(rebuilt))
 	if err != nil || len(proxies) == 0 {
 		return proxies, err

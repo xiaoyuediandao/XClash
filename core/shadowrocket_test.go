@@ -527,6 +527,61 @@ func TestExtendedMultiProtocolDecodersAndWireGuardConf(t *testing.T) {
 			},
 		},
 		{
+			name: "hysteria2 base64 authority with camelCase obfsPassword and colon pinSHA256",
+			link: "hysteria2://" + srBase64("hy2-pass@hy2-b64.example.com:443") +
+				"?sni=hy2-b64.example.com&obfs=salamander&obfsPassword=obfs-sec" +
+				"&pinSHA256=AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99#HY2-B64",
+			want: map[string]string{
+				"name":          "HY2-B64",
+				"type":          "hysteria2",
+				"server":        "hy2-b64.example.com",
+				"port":          "443",
+				"password":      "hy2-pass",
+				"obfs":          "salamander",
+				"obfs-password": "obfs-sec",
+				"fingerprint":   "aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899",
+			},
+		},
+		{
+			name: "hysteria2 base64 pinSHA256 normalized to 64-char hex",
+			link: "hy2://hy2-pass@hy2-pin.example.com:443?sni=hy2-pin.example.com&pinSHA256=sha256/" +
+				urlQueryEscape(base64.StdEncoding.EncodeToString([]byte{
+					0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+					0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+					0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+					0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+				})) + "#HY2-PinB64",
+			want: map[string]string{
+				"name":        "HY2-PinB64",
+				"type":        "hysteria2",
+				"server":      "hy2-pin.example.com",
+				"fingerprint": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			},
+		},
+		{
+			name: "hysteria v1 base64 authority decoded",
+			link: "hysteria://" + srBase64("hy1-b64.example.com:8443") + "?auth=hy1-pass&upmbps=20&downmbps=100&peer=hy1-b64.example.com#HY1-B64",
+			want: map[string]string{
+				"name":     "HY1-B64",
+				"type":     "hysteria",
+				"server":   "hy1-b64.example.com",
+				"port":     "8443",
+				"auth_str": "hy1-pass",
+			},
+		},
+		{
+			name: "ss query obfs-host preserved",
+			link: "ss://" + srBase64("aes-128-gcm:ss-pass@ss-obfs.example.com:8388") + "?obfs=http&obfs-host=cdn.example.com#SS-ObfsHost",
+			want: map[string]string{
+				"name":             "SS-ObfsHost",
+				"type":             "ss",
+				"server":           "ss-obfs.example.com",
+				"plugin":           "obfs",
+				"plugin-opts.mode": "http",
+				"plugin-opts.host": "cdn.example.com",
+			},
+		},
+		{
 			name: "trojan tcp explicit http1.1 alpn drops conflicting utls fingerprint",
 			link: "trojan://00000000-0000-0000-0000-000000000009@tr-alpn.example.com:443?peer=tr-alpn.example.com&alpn=http/1.1&fingerprint=chrome#Trojan-ALPN",
 			want: map[string]string{

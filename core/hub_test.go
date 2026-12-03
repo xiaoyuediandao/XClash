@@ -359,6 +359,22 @@ func TestHandleValidateProxiesReportsEachProxyInPlace(t *testing.T) {
 	if !strings.Contains(got[2], "unsupport") {
 		t.Errorf("unknown type reported %q, want unsupported", got[2])
 	}
+
+	serverIssues := handleValidateProxies(ProxiesParams{Proxies: []map[string]any{
+		{"name": "bad-b64", "type": "hysteria2", "server": base64.RawStdEncoding.EncodeToString([]byte("pw@hy2.example.com:443")), "port": 443, "password": "pw"},
+		{"name": "bad-space", "type": "trojan", "server": "bad host.example.com", "port": 443, "password": "pw"},
+		{"name": "ok-localhost", "type": "socks5", "server": "localhost", "port": 1080},
+	}})
+	serverGot := issueAt(serverIssues, 3)
+	if !strings.Contains(serverGot[0], "invalid proxy server") {
+		t.Errorf("base64 server reported %q, want invalid proxy server", serverGot[0])
+	}
+	if !strings.Contains(serverGot[1], "invalid proxy server") {
+		t.Errorf("spaced server reported %q, want invalid proxy server", serverGot[1])
+	}
+	if serverGot[2] != "" {
+		t.Errorf("localhost reported %q, want empty", serverGot[2])
+	}
 }
 
 func TestHandleConvertProxiesReadsABase64ShareLinkList(t *testing.T) {
