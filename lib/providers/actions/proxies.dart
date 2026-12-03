@@ -386,9 +386,24 @@ class ProxiesAction extends _$ProxiesAction {
       final targets = group.all
           .whereMatches(query, (proxy) => proxy.searchFields)
           .toList();
-      await delayTest(targets, group.testUrl);
       if (nodePoolExpectedGroupNames.contains(groupName)) {
-        await _syncPoolDelays(targets, group.testUrl);
+        final poolNodes = [
+          for (final proxy in targets)
+            if (nodePoolProviderNames.contains(proxy.providerName)) proxy,
+        ];
+        final otherTargets = [
+          for (final proxy in targets)
+            if (!nodePoolProviderNames.contains(proxy.providerName)) proxy,
+        ];
+        if (poolNodes.isNotEmpty) {
+          await delayTest(poolNodes, group.testUrl);
+          await _syncPoolDelays(poolNodes, group.testUrl);
+        }
+        if (otherTargets.isNotEmpty && ref.mounted) {
+          await delayTest(otherTargets, group.testUrl);
+        }
+      } else {
+        await delayTest(targets, group.testUrl);
       }
     } finally {
       testing.stop(groupName);

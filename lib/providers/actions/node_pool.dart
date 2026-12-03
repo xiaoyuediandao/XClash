@@ -214,7 +214,8 @@ class NodePoolAction extends _$NodePoolAction {
     final needsRepair =
         !target.isHealthy ||
         target.profile.label != targetLabel ||
-        target.profile.overrides.dnsOverrideKeys.isEmpty;
+        target.profile.overrides.dnsOverrideKeys.isEmpty ||
+        target.profile.overrides.dns.fallbackFilter.geoip;
 
     if (!needsRepair && deleteIds.isEmpty) {
       final (:allYaml, :fastYaml) = await _writePoolProviderFiles(

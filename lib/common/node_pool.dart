@@ -24,7 +24,21 @@ const nodePoolFailoverGroup = '🛡️ 故障切换';
 const nodePoolFallbackProxyName = 'POOL-EMPTY-FALLBACK';
 
 const kNodePoolFastTierMax = 12;
+const kNodePoolFastTierMinRedundancy = 3;
+const kNodePoolBestToleranceMs = 120;
 const kNodePoolQuarantineFailures = 3;
+
+const _udpHeavyProxyTypes = {
+  'hysteria',
+  'hysteria2',
+  'tuic',
+  'wireguard',
+  'masque',
+  'shadowquic',
+};
+
+bool _isUdpHeavyProxy(CustomProxy proxy) =>
+    _udpHeavyProxyTypes.contains(proxy.type.trim().toLowerCase());
 
 const reservedNodePoolNames = {
   ...reservedShareLinkProxyNames,
@@ -525,17 +539,40 @@ List<CustomProxy> selectFastTierProxies(
   if (measuredAlive.isNotEmpty) {
     measuredAlive.sort((a, b) => a.delay.compareTo(b.delay));
     final minDelay = measuredAlive.first.delay;
-    final dynamicSpread = math.max(120, (minDelay * 0.8).round());
-    final cutoff = math.max(
-      minDelay + 80,
-      (minDelay + dynamicSpread).clamp(180, 450),
-    );
-    final withinCutoff = [
+    final dynamicSpread = math.max(150, (minDelay * 0.45).round());
+    final cutoff = minDelay + dynamicSpread;
+    final picked = <CustomProxy>[
       for (final entry in measuredAlive)
         if (entry.delay <= cutoff) entry.proxy,
     ];
-    if (withinCutoff.isNotEmpty) {
-      return withinCutoff.take(kNodePoolFastTierMax).toList();
+    final backupCap = math
+        .max(minDelay + 250, (minDelay * 1.8).round())
+        .clamp(300, 1200);
+    if (picked.length < 2) {
+      for (final entry in measuredAlive) {
+        if (picked.length >= kNodePoolFastTierMinRedundancy) {
+          break;
+        }
+        if (entry.delay <= backupCap && !picked.contains(entry.proxy)) {
+          picked.add(entry.proxy);
+        }
+      }
+    }
+    if (picked.isNotEmpty && picked.every(_isUdpHeavyProxy)) {
+      final tcpCap = math
+          .max(minDelay + 300, (minDelay * 2.0).round())
+          .clamp(400, 1200);
+      final tcpBackup = measuredAlive
+          .where(
+            (entry) => !_isUdpHeavyProxy(entry.proxy) && entry.delay <= tcpCap,
+          )
+          .firstOrNull;
+      if (tcpBackup != null && !picked.contains(tcpBackup.proxy)) {
+        picked.add(tcpBackup.proxy);
+      }
+    }
+    if (picked.isNotEmpty) {
+      return picked.take(kNodePoolFastTierMax).toList();
     }
     return measuredAlive
         .take(math.min(4, measuredAlive.length))
@@ -834,7 +871,7 @@ Map<String, dynamic> nodePoolFastProviderDefinition(String path) {
       'enable': true,
       'url': defaultTestUrl,
       'interval': 180,
-      'timeout': 5000,
+      'timeout': defaultDelayTestTimeout,
       'lazy': true,
     },
   };
@@ -868,9 +905,12 @@ bool isHealthyNodePoolGroups(List<ProxyGroup> groups) {
       (stripe.use?.contains(kNodePoolFastProvider) ?? false) &&
       (failover.use?.contains(kNodePoolAllProvider) ?? false) &&
       best.timeout == defaultDelayTestTimeout &&
+      best.tolerance == kNodePoolBestToleranceMs &&
       failover.timeout == defaultDelayTestTimeout &&
-      balanced.timeout == 5000 &&
-      stripe.timeout == 5000;
+      balanced.timeout == defaultDelayTestTimeout &&
+      balanced.maxFailedTimes == 2 &&
+      stripe.timeout == defaultDelayTestTimeout &&
+      stripe.maxFailedTimes == 2;
 }
 
 bool isCurrentNodePoolRules(List<Rule> rules) {
@@ -908,7 +948,7 @@ List<ProxyGroup> buildNodePoolProxyGroups({required int Function() nextId}) {
       url: defaultTestUrl,
       interval: 180,
       timeout: defaultDelayTestTimeout,
-      tolerance: 50,
+      tolerance: kNodePoolBestToleranceMs,
       maxFailedTimes: 3,
       emptyFallback: 'REJECT',
     ),
@@ -920,7 +960,8 @@ List<ProxyGroup> buildNodePoolProxyGroups({required int Function() nextId}) {
       use: const [kNodePoolFastProvider],
       url: defaultTestUrl,
       interval: 180,
-      timeout: 5000,
+      timeout: defaultDelayTestTimeout,
+      maxFailedTimes: 2,
       lazy: true,
       emptyFallback: 'REJECT',
     ),
@@ -932,7 +973,8 @@ List<ProxyGroup> buildNodePoolProxyGroups({required int Function() nextId}) {
       use: const [kNodePoolFastProvider],
       url: defaultTestUrl,
       interval: 180,
-      timeout: 5000,
+      timeout: defaultDelayTestTimeout,
+      maxFailedTimes: 2,
       lazy: true,
       emptyFallback: 'REJECT',
     ),

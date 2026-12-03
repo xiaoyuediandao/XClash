@@ -104,7 +104,7 @@ const Map<String, Object?> shareLinkDnsConfig = {
   'fallback': ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query'],
   'fallback-lazy-query': true,
   'fallback-filter': {
-    'geoip': true,
+    'geoip': false,
     'geoip-code': 'CN',
     'ipcidr': ['240.0.0.0/4', '0.0.0.0/32', '127.0.0.1/32'],
   },

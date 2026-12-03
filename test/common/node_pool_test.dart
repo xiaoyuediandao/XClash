@@ -237,6 +237,105 @@ proxies:
           },
         );
         expect(selectFastTierProxies(const [unmeasured]).single.name, 'Fresh');
+
+        // High-latency outbound (e.g. 470-580 ms): must not collapse to a single node.
+        final highLatencyFast = selectFastTierProxies(const [
+          CustomProxy(
+            id: 21,
+            lastDelay: 472,
+            definition: {
+              'name': 'VLESS-472',
+              'type': 'vless',
+              'server': 'a.example.com',
+              'port': 443,
+            },
+          ),
+          CustomProxy(
+            id: 22,
+            lastDelay: 554,
+            definition: {
+              'name': 'Trojan-554',
+              'type': 'trojan',
+              'server': 'b.example.com',
+              'port': 443,
+            },
+          ),
+          CustomProxy(
+            id: 23,
+            lastDelay: 566,
+            definition: {
+              'name': 'Trojan-566',
+              'type': 'trojan',
+              'server': 'c.example.com',
+              'port': 443,
+            },
+          ),
+          CustomProxy(
+            id: 24,
+            lastDelay: 573,
+            definition: {
+              'name': 'VLESS-573',
+              'type': 'vless',
+              'server': 'd.example.com',
+              'port': 443,
+            },
+          ),
+          CustomProxy(
+            id: 25,
+            lastDelay: 1054,
+            definition: {
+              'name': 'VLESS-1054',
+              'type': 'vless',
+              'server': 'e.example.com',
+              'port': 443,
+            },
+          ),
+        ]);
+        expect(highLatencyFast.map((e) => e.name), [
+          'VLESS-472',
+          'Trojan-554',
+          'Trojan-566',
+          'VLESS-573',
+        ]);
+
+        // Pure UDP-heavy fast tier pulls in TCP/TLS redundancy against ISP UDP QoS.
+        final crossProtoFast = selectFastTierProxies(const [
+          CustomProxy(
+            id: 31,
+            lastDelay: 380,
+            definition: {
+              'name': 'HY2-380',
+              'type': 'hysteria2',
+              'server': 'h1.example.com',
+              'port': 443,
+            },
+          ),
+          CustomProxy(
+            id: 32,
+            lastDelay: 395,
+            definition: {
+              'name': 'TUIC-395',
+              'type': 'tuic',
+              'server': 'h2.example.com',
+              'port': 443,
+            },
+          ),
+          CustomProxy(
+            id: 33,
+            lastDelay: 570,
+            definition: {
+              'name': 'Trojan-570',
+              'type': 'trojan',
+              'server': 't1.example.com',
+              'port': 443,
+            },
+          ),
+        ]);
+        expect(crossProtoFast.map((e) => e.name), [
+          'HY2-380',
+          'TUIC-395',
+          'Trojan-570',
+        ]);
       },
     );
 
@@ -291,15 +390,18 @@ proxies:
         expect(byName[nodePoolStripeGroup]?.emptyFallback, 'REJECT');
         expect(byName[nodePoolFailoverGroup]?.emptyFallback, 'REJECT');
         expect(byName[nodePoolBestGroup]?.timeout, defaultDelayTestTimeout);
+        expect(byName[nodePoolBestGroup]?.tolerance, kNodePoolBestToleranceMs);
         expect(byName[nodePoolFailoverGroup]?.timeout, defaultDelayTestTimeout);
-        expect(byName[nodePoolBalancedGroup]?.timeout, 5000);
-        expect(byName[nodePoolStripeGroup]?.timeout, 5000);
+        expect(byName[nodePoolBalancedGroup]?.timeout, defaultDelayTestTimeout);
+        expect(byName[nodePoolBalancedGroup]?.maxFailedTimes, 2);
+        expect(byName[nodePoolStripeGroup]?.timeout, defaultDelayTestTimeout);
+        expect(byName[nodePoolStripeGroup]?.maxFailedTimes, 2);
         expect(isHealthyNodePoolGroups(groups), isTrue);
 
         final legacyTimeoutGroups = [
           for (final g in groups)
             if (g.name == nodePoolBalancedGroup)
-              g.copyWith(timeout: 3000)
+              g.copyWith(timeout: 5000)
             else
               g,
         ];

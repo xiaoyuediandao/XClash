@@ -35,6 +35,9 @@ void main() {
         'https://8.8.8.8/dns-query',
       ]);
       expect(dns['fallback-lazy-query'], isTrue);
+      final fallbackFilter = dns['fallback-filter']! as Map<String, Object?>;
+      expect(fallbackFilter['geoip'], isFalse);
+      expect(fallbackFilter['ipcidr'], isNotEmpty);
       expect(dns['nameserver-policy'], {
         'geosite:gfw,geolocation-!cn': [
           'https://1.1.1.1/dns-query',
