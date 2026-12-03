@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.10.7 (2026-12-03)
+
+**Bug Fixes**
+
+- **node-pool** Harden fast-tier selection, two-phase delay sync, and weak-network DNS (a2e89a4)
+- **android** Deduplicate unchanged network capability callbacks (d1e0c82)
+
 ## v0.10.6 (2026-12-03)
 
 **Bug Fixes**

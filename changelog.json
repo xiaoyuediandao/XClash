@@ -2,6 +2,29 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.10.7",
+      "tag": "v0.10.7",
+      "date": "2026-12-03",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "a2e89a4",
+              "scope": "node-pool",
+              "text": "Harden fast-tier selection, two-phase delay sync, and weak-network DNS"
+            },
+            {
+              "id": "d1e0c82",
+              "scope": "android",
+              "text": "Deduplicate unchanged network capability callbacks"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.10.6",
       "tag": "v0.10.6",
       "date": "2026-12-03",
