@@ -163,9 +163,12 @@ class NodePoolAction extends _$NodePoolAction {
       final result = sanitizeStoredProxyDefinition(proxy.definition);
       if (result.changed) {
         sanitizedProxyCount++;
+        final wasAutoQuarantined =
+            !proxy.enabled && proxy.failCount >= kNodePoolQuarantineFailures;
         sanitizedProxies.add(
           proxy.copyWith(
             definition: result.definition,
+            enabled: wasAutoQuarantined ? true : proxy.enabled,
             failCount: 0,
             lastDelay: null,
           ),

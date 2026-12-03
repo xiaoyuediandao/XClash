@@ -231,7 +231,7 @@ NodePoolMergeResult mergeIntoNodePool({
   final matchedSourceIds = <int>{};
 
   for (final rawDef in incoming) {
-    final cleaned = _plainStringDynamicMap(rawDef);
+    final cleaned = sanitizeStoredProxyDefinition(rawDef).definition;
     final type = cleaned['type']?.toString().trim() ?? '';
     final server = cleaned['server']?.toString().trim() ?? '';
     if (type.isEmpty || (server.isEmpty && type != 'direct')) {
@@ -697,7 +697,52 @@ List<CustomProxy> selectFastTierProxies(
   repairSingleHostField('plugin-opts', 'host');
   repairSingleHostField('obfs-opts', 'host');
 
-  return (definition: changed ? def : raw, changed: changed);
+  if (_hasConflictingUtlsAlpn(def)) {
+    def.remove('client-fingerprint');
+    changed = true;
+  }
+
+  return (definition: def, changed: changed);
+}
+
+bool _hasConflictingUtlsAlpn(Map<String, dynamic> def) {
+  final fp = def['client-fingerprint']?.toString().trim() ?? '';
+  if (fp.isEmpty) {
+    return false;
+  }
+  final type = def['type']?.toString().trim().toLowerCase() ?? '';
+  const streamTlsTypes = {'trojan', 'vless', 'vmess', 'anytls', 'http'};
+  if (!streamTlsTypes.contains(type)) {
+    return false;
+  }
+  final reality = def['reality-opts'];
+  if (reality is Map && reality.isNotEmpty) {
+    return false;
+  }
+  final network = def['network']?.toString().trim().toLowerCase() ?? '';
+  if (network.isNotEmpty && network != 'tcp') {
+    return false;
+  }
+  final rawAlpn = def['alpn'];
+  String? firstAlpn;
+  if (rawAlpn is List) {
+    for (final item in rawAlpn) {
+      final token = item?.toString().trim().toLowerCase() ?? '';
+      if (token.isNotEmpty) {
+        firstAlpn = token;
+        break;
+      }
+    }
+  } else if (rawAlpn is String) {
+    for (final part in rawAlpn.split(',')) {
+      final token = part.trim().toLowerCase();
+      if (token.isNotEmpty) {
+        firstAlpn = token;
+        break;
+      }
+    }
+  }
+  return firstAlpn != null && firstAlpn != 'h2';
 }
 
 List<CustomProxy> sortProxiesByDelay(
@@ -771,7 +816,7 @@ Map<String, dynamic> nodePoolAllProviderDefinition(String path) {
       'enable': true,
       'url': defaultTestUrl,
       'interval': 180,
-      'timeout': 5000,
+      'timeout': defaultDelayTestTimeout,
       'lazy': true,
     },
   };
@@ -785,7 +830,7 @@ Map<String, dynamic> nodePoolFastProviderDefinition(String path) {
       'enable': true,
       'url': defaultTestUrl,
       'interval': 180,
-      'timeout': 3000,
+      'timeout': 5000,
       'lazy': true,
     },
   };
@@ -817,7 +862,11 @@ bool isHealthyNodePoolGroups(List<ProxyGroup> groups) {
       (best.use?.contains(kNodePoolAllProvider) ?? false) &&
       (balanced.use?.contains(kNodePoolFastProvider) ?? false) &&
       (stripe.use?.contains(kNodePoolFastProvider) ?? false) &&
-      (failover.use?.contains(kNodePoolAllProvider) ?? false);
+      (failover.use?.contains(kNodePoolAllProvider) ?? false) &&
+      best.timeout == defaultDelayTestTimeout &&
+      failover.timeout == defaultDelayTestTimeout &&
+      balanced.timeout == 5000 &&
+      stripe.timeout == 5000;
 }
 
 bool isCurrentNodePoolRules(List<Rule> rules) {
@@ -854,7 +903,7 @@ List<ProxyGroup> buildNodePoolProxyGroups({required int Function() nextId}) {
       use: const [kNodePoolAllProvider],
       url: defaultTestUrl,
       interval: 180,
-      timeout: 5000,
+      timeout: defaultDelayTestTimeout,
       tolerance: 50,
       maxFailedTimes: 3,
       emptyFallback: 'REJECT',
@@ -867,7 +916,7 @@ List<ProxyGroup> buildNodePoolProxyGroups({required int Function() nextId}) {
       use: const [kNodePoolFastProvider],
       url: defaultTestUrl,
       interval: 180,
-      timeout: 3000,
+      timeout: 5000,
       lazy: true,
       emptyFallback: 'REJECT',
     ),
@@ -879,7 +928,7 @@ List<ProxyGroup> buildNodePoolProxyGroups({required int Function() nextId}) {
       use: const [kNodePoolFastProvider],
       url: defaultTestUrl,
       interval: 180,
-      timeout: 3000,
+      timeout: 5000,
       lazy: true,
       emptyFallback: 'REJECT',
     ),
@@ -890,7 +939,7 @@ List<ProxyGroup> buildNodePoolProxyGroups({required int Function() nextId}) {
       use: const [kNodePoolAllProvider],
       url: defaultTestUrl,
       interval: 180,
-      timeout: 5000,
+      timeout: defaultDelayTestTimeout,
       maxFailedTimes: 2,
       emptyFallback: 'REJECT',
     ),

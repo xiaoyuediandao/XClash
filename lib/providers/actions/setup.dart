@@ -598,6 +598,8 @@ class SetupAction extends _$SetupAction {
         : null;
     Map<String, dynamic> rawConfig = isCustom
         ? {
+            'unified-delay': true,
+            'tcp-concurrent': true,
             'proxies': appProxiesPayload(
               setupState.appProxies,
               dialers: setupState.proxyDialers,

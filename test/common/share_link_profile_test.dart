@@ -20,6 +20,9 @@ void main() {
         },
       ]);
 
+      expect(config['unified-delay'], isTrue);
+      expect(config['tcp-concurrent'], isTrue);
+
       final dns = config['dns']! as Map<String, Object?>;
       expect(dns['enable'], isTrue);
       expect(dns['ipv6'], isFalse);

@@ -290,7 +290,60 @@ proxies:
         expect(byName[nodePoolBalancedGroup]?.emptyFallback, 'REJECT');
         expect(byName[nodePoolStripeGroup]?.emptyFallback, 'REJECT');
         expect(byName[nodePoolFailoverGroup]?.emptyFallback, 'REJECT');
+        expect(byName[nodePoolBestGroup]?.timeout, defaultDelayTestTimeout);
+        expect(byName[nodePoolFailoverGroup]?.timeout, defaultDelayTestTimeout);
+        expect(byName[nodePoolBalancedGroup]?.timeout, 5000);
+        expect(byName[nodePoolStripeGroup]?.timeout, 5000);
         expect(isHealthyNodePoolGroups(groups), isTrue);
+
+        final legacyTimeoutGroups = [
+          for (final g in groups)
+            if (g.name == nodePoolBalancedGroup)
+              g.copyWith(timeout: 3000)
+            else
+              g,
+        ];
+        expect(isHealthyNodePoolGroups(legacyTimeoutGroups), isFalse);
+
+        final sanitizedTrojan = sanitizeStoredProxyDefinition(const {
+          'name': 'Trojan-ALPN',
+          'type': 'trojan',
+          'server': 'tr.example.com',
+          'port': 443,
+          'password': 'pw',
+          'alpn': ['http/1.1'],
+          'client-fingerprint': 'chrome',
+        });
+        expect(sanitizedTrojan.changed, isTrue);
+        expect(
+          sanitizedTrojan.definition.containsKey('client-fingerprint'),
+          isFalse,
+        );
+        expect(sanitizedTrojan.definition['alpn'], ['http/1.1']);
+
+        final keptWs = sanitizeStoredProxyDefinition(const {
+          'name': 'VLESS-WS',
+          'type': 'vless',
+          'server': 'ws.example.com',
+          'port': 443,
+          'network': 'ws',
+          'alpn': ['http/1.1'],
+          'client-fingerprint': 'chrome',
+        });
+        expect(keptWs.changed, isFalse);
+        expect(keptWs.definition['client-fingerprint'], 'chrome');
+
+        final keptReality = sanitizeStoredProxyDefinition(const {
+          'name': 'VLESS-Reality',
+          'type': 'vless',
+          'server': 'r.example.com',
+          'port': 443,
+          'alpn': ['http/1.1'],
+          'client-fingerprint': 'chrome',
+          'reality-opts': {'public-key': 'abc'},
+        });
+        expect(keptReality.changed, isFalse);
+        expect(keptReality.definition['client-fingerprint'], 'chrome');
         expect(
           isHealthyNodePoolGroups([
             const ProxyGroup(

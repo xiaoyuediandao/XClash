@@ -708,6 +708,77 @@ void main() {
   );
 
   test(
+    'repairCorruptedMasterPoolProfiles clears conflicting Trojan uTLS fingerprint and restores auto-quarantined node',
+    () async {
+      final (
+        :container,
+        core: _,
+        :db,
+        :writtenFiles,
+        providersNotifier: _,
+        proxiesAction: _,
+        setupAction: _,
+      ) = await buildRealDatabaseHarness(
+        initialProxies: const [
+          CustomProxy(
+            id: 606,
+            enabled: false,
+            failCount: kNodePoolQuarantineFailures,
+            lastDelay: -2,
+            definition: {
+              'name': 'Trojan-Legacy-ALPN',
+              'type': 'trojan',
+              'server': 'tr.example.com',
+              'port': 443,
+              'password': 'pw',
+              'sni': 'tr.example.com',
+              'alpn': ['http/1.1'],
+              'client-fingerprint': 'chrome',
+            },
+          ),
+        ],
+      );
+
+      final master =
+          Profile.custom(
+            label: currentAppLocalizations.nodePoolMasterProfileLabel,
+          ).copyWith(
+            overrides: buildNodePoolProfileOverrides(),
+            selectedMap: const {nodePoolSelectGroup: nodePoolBestGroup},
+          );
+      await db.profiles.put(master.toCompanion());
+      await db.batch((b) {
+        db.proxyGroupsDao.setProfileGroupsWithBatch(
+          master.id,
+          b,
+          buildNodePoolProxyGroups(nextId: () => snowflake.id),
+        );
+        db.rulesDao.setProfileRulesWithBatch(
+          master.id,
+          b,
+          buildNodePoolRules(nextId: () => snowflake.id),
+        );
+      });
+      container.read(profilesProvider.notifier).reorder([master]);
+      container.read(currentProfileIdProvider.notifier).value = master.id;
+
+      await container
+          .read(nodePoolActionProvider.notifier)
+          .repairCorruptedMasterPoolProfiles();
+
+      final stored = await db.customProxiesDao.query().get();
+      final repaired = stored.single;
+      expect(repaired.enabled, isTrue);
+      expect(repaired.failCount, 0);
+      expect(repaired.lastDelay, isNull);
+      expect(repaired.definition.containsKey('client-fingerprint'), isFalse);
+      expect(repaired.definition['alpn'], ['http/1.1']);
+      expect(writtenFiles.last.$1, contains('Trojan-Legacy-ALPN'));
+      expect(writtenFiles.last.$1, isNot(contains('client-fingerprint')));
+    },
+  );
+
+  test(
     'syncMeasuredDelays persists delays, orders all-pool by latency, and refreshes fast-tier',
     () async {
       final (
