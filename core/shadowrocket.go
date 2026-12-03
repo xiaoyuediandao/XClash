@@ -284,6 +284,117 @@ func extractEarlyDataFromPath(rawPath string) (cleanPath, ed, eh string) {
 	return parsed.String(), ed, eh
 }
 
+func parseObfsParam(raw string) (string, map[string]string) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", nil
+	}
+	if !strings.HasPrefix(trimmed, "{") {
+		return trimmed, nil
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil {
+		return trimmed, nil
+	}
+	var host string
+	headers := map[string]string{}
+	for k, v := range parsed {
+		var val string
+		switch typed := v.(type) {
+		case string:
+			val = strings.TrimSpace(typed)
+		case []any:
+			for _, item := range typed {
+				if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+					val = strings.TrimSpace(s)
+					break
+				}
+			}
+		}
+		if val == "" {
+			continue
+		}
+		if strings.EqualFold(k, "host") {
+			if host == "" {
+				host = val
+			}
+			continue
+		}
+		headers[k] = val
+	}
+	if len(headers) == 0 {
+		headers = nil
+	}
+	return host, headers
+}
+
+func mergeTransportHeaders(proxy map[string]any, headers map[string]string) {
+	if len(headers) == 0 {
+		return
+	}
+	if wsOpts, ok := proxy["ws-opts"].(map[string]any); ok {
+		dst, _ := wsOpts["headers"].(map[string]any)
+		if dst == nil {
+			dst = make(map[string]any)
+			wsOpts["headers"] = dst
+		}
+		for k, v := range headers {
+			dst[k] = v
+		}
+		return
+	}
+	if httpOpts, ok := proxy["http-opts"].(map[string]any); ok {
+		dst, _ := httpOpts["headers"].(map[string]any)
+		if dst == nil {
+			dst = make(map[string]any)
+			httpOpts["headers"] = dst
+		}
+		for k, v := range headers {
+			dst[k] = []string{v}
+		}
+		return
+	}
+	if xhttpOpts, ok := proxy["xhttp-opts"].(map[string]any); ok {
+		dst, _ := xhttpOpts["headers"].(map[string]any)
+		if dst == nil {
+			dst = make(map[string]any)
+			xhttpOpts["headers"] = dst
+		}
+		for k, v := range headers {
+			dst[k] = v
+		}
+	}
+}
+
+func splitIPv6Hysteria2Ports(auth string) (string, string) {
+	userinfo := ""
+	hostPort := auth
+	if at := strings.LastIndex(auth, "@"); at >= 0 {
+		userinfo = auth[:at+1]
+		hostPort = auth[at+1:]
+	}
+	if !strings.HasPrefix(hostPort, "[") {
+		return auth, ""
+	}
+	closeIdx := strings.Index(hostPort, "]")
+	if closeIdx < 0 || closeIdx+2 > len(hostPort) || hostPort[closeIdx+1] != ':' {
+		return auth, ""
+	}
+	host := hostPort[:closeIdx+1]
+	ports := hostPort[closeIdx+2:]
+	if !strings.ContainsAny(ports, ",-") {
+		return auth, ""
+	}
+	first := ports
+	if k := strings.IndexAny(ports, ",-"); k >= 0 {
+		first = ports[:k]
+	}
+	if first == "" {
+		return auth, ""
+	}
+	return userinfo + host + ":" + first, ports
+}
+
 func resolveFragment(uri rawShareURI) string {
 	if uri.fragment != "" {
 		return uri.fragment
@@ -312,7 +423,7 @@ func convertSingleShareLink(line string) ([]map[string]any, error) {
 		return convertShadowsocksURI(line, uri)
 	case "ssr":
 		return convertShadowsocksRURI(line, uri)
-	case "trojan":
+	case "trojan", "trojan-go":
 		return convertTrojanURI(line, uri)
 	case "hysteria2", "hy2", "hysteria2+realm", "hy2+realm":
 		return convertHysteria2URI(line, uri)
@@ -435,8 +546,12 @@ func convertVShareURI(line string, uri rawShareURI) ([]map[string]any, error) {
 	if query.Get("sid") == "" && query.Get("shortId") != "" {
 		query.Set("sid", query.Get("shortId"))
 	}
-	if fp := normalizeClientFingerprint(firstNonEmpty(query.Get("fp"), query.Get("fingerprint"))); fp != "" {
+	rawFP := firstNonEmpty(query.Get("fp"), query.Get("fingerprint"))
+	fpExplicitNone := strings.EqualFold(strings.TrimSpace(rawFP), "none")
+	if fp := normalizeClientFingerprint(rawFP); fp != "" {
 		query.Set("fp", fp)
+	} else {
+		query.Del("fp")
 	}
 	if pcs := firstNonEmpty(query.Get("pcs"), query.Get("hpkp"), query.Get("pinSHA256")); pcs != "" {
 		query.Set("pcs", pcs)
@@ -472,8 +587,25 @@ func convertVShareURI(line string, uri rawShareURI) ([]map[string]any, error) {
 		}
 	}
 
-	if query.Get("host") == "" && query.Get("obfsParam") != "" && !isMKCP {
-		query.Set("host", query.Get("obfsParam"))
+	var extraHeaders map[string]string
+	if !isMKCP {
+		rawHost := query.Get("host")
+		if rawHost != "" {
+			parsedHost, parsedHeaders := parseObfsParam(rawHost)
+			query.Set("host", parsedHost)
+			extraHeaders = parsedHeaders
+		} else if rawObfsParam := query.Get("obfsParam"); rawObfsParam != "" {
+			parsedHost, parsedHeaders := parseObfsParam(rawObfsParam)
+			if parsedHost != "" {
+				query.Set("host", parsedHost)
+			}
+			extraHeaders = parsedHeaders
+		}
+	}
+	if query.Get("sni") == "" && query.Get("host") != "" &&
+		(strings.HasSuffix(strings.ToLower(query.Get("security")), "tls") ||
+			strings.EqualFold(query.Get("security"), "reality")) {
+		query.Set("sni", query.Get("host"))
 	}
 
 	netType := strings.ToLower(query.Get("type"))
@@ -501,7 +633,11 @@ func convertVShareURI(line string, uri rawShareURI) ([]map[string]any, error) {
 	}
 
 	proxy := proxies[0]
-	if val, hasInsecure := hasAnyParam(query, "allowInsecure", "insecure", "allow_insecure"); hasInsecure && val != "" {
+	if fpExplicitNone {
+		delete(proxy, "client-fingerprint")
+	}
+	mergeTransportHeaders(proxy, extraHeaders)
+	if val, hasInsecure := hasAnyParam(query, "allowInsecure", "insecure", "allow_insecure", "skip-cert-verify"); hasInsecure && val != "" {
 		proxy["skip-cert-verify"] = isTruthyParam(val)
 	}
 	if uri.scheme == "vmess" {
@@ -587,7 +723,8 @@ func convertShadowsocksURI(line string, uri rawShareURI) ([]map[string]any, erro
 	query := uri.query
 	if query.Get("plugin") == "" && query.Get("obfs") != "" {
 		obfs := strings.ToLower(query.Get("obfs"))
-		obfsHost := firstNonEmpty(query.Get("obfsParam"), query.Get("host"), query.Get("peer"), query.Get("sni"))
+		obfsParamHost, _ := parseObfsParam(query.Get("obfsParam"))
+		obfsHost := firstNonEmpty(obfsParamHost, query.Get("host"), query.Get("peer"), query.Get("sni"))
 		switch obfs {
 		case "http", "simple_obfs_http":
 			query.Set("plugin", "obfs-local;obfs=http;obfs-host="+obfsHost)
@@ -623,7 +760,7 @@ func convertShadowsocksURI(line string, uri rawShareURI) ([]map[string]any, erro
 					opts["v2ray-http-upgrade-fast-open"] = true
 				}
 			}
-			if val, hasInsecure := hasAnyParam(query, "allowInsecure", "insecure", "allow_insecure"); hasInsecure && val != "" {
+			if val, hasInsecure := hasAnyParam(query, "allowInsecure", "insecure", "allow_insecure", "skip-cert-verify"); hasInsecure && val != "" {
 				opts["skip-cert-verify"] = isTruthyParam(val)
 			}
 			if val, hasMux := hasAnyParam(query, "mux"); hasMux && val != "" {
@@ -657,27 +794,46 @@ func convertTrojanURI(line string, uri rawShareURI) ([]map[string]any, error) {
 		return convert.ConvertsV2Ray([]byte(line))
 	}
 	password := unescapePart(auth[:atIdx])
-	host, port, validHost := splitValidHostPort(auth[atIdx+1:])
+	hostPort := strings.TrimSuffix(auth[atIdx+1:], "/")
+	host, port, validHost := splitValidHostPort(hostPort)
 	if !validHost {
-		return convert.ConvertsV2Ray([]byte(line))
+		trimmedHost := strings.TrimPrefix(strings.TrimSuffix(strings.TrimSpace(hostPort), "]"), "[")
+		if trimmedHost == "" || strings.ContainsAny(trimmedHost, " /\\") {
+			return convert.ConvertsV2Ray([]byte(line))
+		}
+		host = trimmedHost
+		port = "443"
 	}
 
 	query := uri.query
-	if sni := firstNonEmpty(query.Get("sni"), query.Get("peer"), query.Get("tlsServerName")); sni != "" {
-		query.Set("sni", sni)
-	}
-	if val, hasInsecure := hasAnyParam(query, "allowInsecure", "insecure", "allow_insecure"); hasInsecure && val != "" {
+	if val, hasInsecure := hasAnyParam(query, "allowInsecure", "insecure", "allow_insecure", "skip-cert-verify"); hasInsecure && val != "" {
 		if isTruthyParam(val) {
 			query.Set("allowInsecure", "1")
 		} else {
 			query.Set("allowInsecure", "0")
 		}
 	}
-	if fp := normalizeClientFingerprint(firstNonEmpty(query.Get("fp"), query.Get("fingerprint"))); fp != "" {
+	rawFP := firstNonEmpty(query.Get("fp"), query.Get("fingerprint"))
+	fpExplicitNone := strings.EqualFold(strings.TrimSpace(rawFP), "none")
+	if fp := normalizeClientFingerprint(rawFP); fp != "" {
 		query.Set("fp", fp)
+	} else {
+		query.Del("fp")
 	}
 	if pcs := firstNonEmpty(query.Get("pcs"), query.Get("hpkp"), query.Get("pinSHA256")); pcs != "" {
 		query.Set("pcs", pcs)
+	}
+
+	obfsParamHost, obfsHeaders := parseObfsParam(query.Get("obfsParam"))
+	rawHost, rawHostHeaders := parseObfsParam(query.Get("host"))
+	if len(rawHostHeaders) > 0 {
+		if obfsHeaders == nil {
+			obfsHeaders = rawHostHeaders
+		} else {
+			for k, v := range rawHostHeaders {
+				obfsHeaders[k] = v
+			}
+		}
 	}
 
 	var wsHost string
@@ -686,7 +842,7 @@ func convertTrojanURI(line string, uri rawShareURI) ([]map[string]any, error) {
 		mode := strings.ToLower(firstNonEmpty(kv["obfs"], kv["mode"]))
 		if mode == "websocket" || mode == "ws" {
 			query.Set("type", "ws")
-			wsHost = firstNonEmpty(kv["obfs-host"], kv["host"], query.Get("obfsParam"), query.Get("host"))
+			wsHost = firstNonEmpty(kv["obfs-host"], kv["host"], obfsParamHost, rawHost)
 			wsPath := firstNonEmpty(kv["obfs-uri"], kv["path"], query.Get("path"), "/")
 			query.Set("path", wsPath)
 		}
@@ -707,10 +863,17 @@ func convertTrojanURI(line string, uri rawShareURI) ([]map[string]any, error) {
 		}
 	}
 	if wsHost == "" {
-		wsHost = firstNonEmpty(query.Get("host"), query.Get("obfsParam"))
+		wsHost = firstNonEmpty(rawHost, obfsParamHost)
+	}
+	if sni := firstNonEmpty(query.Get("sni"), query.Get("peer"), query.Get("tlsServerName"), wsHost); sni != "" {
+		query.Set("sni", sni)
 	}
 
 	netType := strings.ToLower(query.Get("type"))
+	if netType == "original" || netType == "tcp" {
+		query.Del("type")
+		netType = ""
+	}
 	var ed, eh string
 	if netType == "ws" || netType == "httpupgrade" {
 		rawPath := query.Get("path")
@@ -737,6 +900,9 @@ func convertTrojanURI(line string, uri rawShareURI) ([]map[string]any, error) {
 	}
 
 	proxy := proxies[0]
+	if fpExplicitNone {
+		delete(proxy, "client-fingerprint")
+	}
 	if wsOpts, ok := proxy["ws-opts"].(map[string]any); ok {
 		headers, _ := wsOpts["headers"].(map[string]any)
 		if headers == nil {
@@ -745,6 +911,9 @@ func convertTrojanURI(line string, uri rawShareURI) ([]map[string]any, error) {
 		}
 		if wsHost != "" {
 			headers["Host"] = wsHost
+		}
+		for k, v := range obfsHeaders {
+			headers[k] = v
 		}
 		if ed != "" {
 			if med, convErr := strconv.Atoi(ed); convErr == nil {
@@ -764,6 +933,15 @@ func convertTrojanURI(line string, uri rawShareURI) ([]map[string]any, error) {
 		proxy["reality-opts"] = map[string]any{
 			"public-key": pbk,
 			"short-id":   firstNonEmpty(query.Get("sid"), query.Get("shortId")),
+		}
+	}
+	if enc := query.Get("encryption"); strings.HasPrefix(strings.ToLower(enc), "ss;") {
+		if method, ssPass, ok := strings.Cut(enc[3:], ":"); ok && ssPass != "" {
+			proxy["ss-opts"] = map[string]any{
+				"enabled":  true,
+				"method":   strings.ToUpper(strings.TrimSpace(method)),
+				"password": ssPass,
+			}
 		}
 	}
 	applyCommonPostPatches(proxy, query)
@@ -792,7 +970,7 @@ func convertHysteria2URI(line string, uri rawShareURI) ([]map[string]any, error)
 	if obfsPassword := firstNonEmpty(query.Get("obfs-password"), query.Get("obfsParam")); obfsPassword != "" {
 		query.Set("obfs-password", obfsPassword)
 	}
-	if val, hasInsecure := hasAnyParam(query, "insecure", "allowInsecure", "allow_insecure"); hasInsecure && val != "" {
+	if val, hasInsecure := hasAnyParam(query, "insecure", "allowInsecure", "allow_insecure", "skip-cert-verify"); hasInsecure && val != "" {
 		if isTruthyParam(val) {
 			query.Set("insecure", "1")
 		} else {
@@ -809,15 +987,24 @@ func convertHysteria2URI(line string, uri rawShareURI) ([]map[string]any, error)
 		query.Set("down", down)
 	}
 
-	rebuilt := rebuildRawAuthorityURI(uri.scheme, uri.auth, query, resolveFragment(uri))
+	auth, ipv6Ports := splitIPv6Hysteria2Ports(uri.auth)
+	rebuilt := rebuildRawAuthorityURI(uri.scheme, auth, query, resolveFragment(uri))
 	proxies, err := convert.ConvertsV2Ray([]byte(rebuilt))
 	if err != nil || len(proxies) == 0 {
 		return proxies, err
 	}
 
 	proxy := proxies[0]
-	if ports := firstNonEmpty(query.Get("mport"), query.Get("ports")); ports != "" && proxy["ports"] == nil {
+	if ports := firstNonEmpty(ipv6Ports, query.Get("mport"), query.Get("ports")); ports != "" && proxy["ports"] == nil {
 		proxy["ports"] = ports
+	}
+	if hopInterval := firstNonEmpty(query.Get("hop-interval"), query.Get("hop_interval")); hopInterval != "" {
+		proxy["hop-interval"] = hopInterval
+	}
+	for _, key := range []string{"obfs", "obfs-password", "sni", "fingerprint", "up", "down"} {
+		if val, ok := proxy[key].(string); ok && strings.TrimSpace(val) == "" {
+			delete(proxy, key)
+		}
 	}
 	applyCommonPostPatches(proxy, query)
 	return proxies, nil
@@ -1487,7 +1674,8 @@ func convertSnellURI(uri rawShareURI) ([]map[string]any, error) {
 	}
 
 	obfsMode := strings.ToLower(firstNonEmpty(query.Get("obfs"), query.Get("obfs-mode")))
-	obfsHost := firstNonEmpty(query.Get("obfs-host"), query.Get("obfsParam"), query.Get("host"), query.Get("peer"), query.Get("sni"))
+	snellObfsHost, _ := parseObfsParam(query.Get("obfsParam"))
+	obfsHost := firstNonEmpty(query.Get("obfs-host"), snellObfsHost, query.Get("host"), query.Get("peer"), query.Get("sni"))
 	if obfsMode == "" && query.Get("plugin") != "" {
 		kv := parsePluginKeyValues(query.Get("plugin"))
 		obfsMode = strings.ToLower(firstNonEmpty(kv["obfs"], kv["mode"]))

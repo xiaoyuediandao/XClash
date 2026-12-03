@@ -243,6 +243,66 @@ func TestShadowrocketShareLinksDecodeAndValidate(t *testing.T) {
 				"skip-cert-verify": "false",
 			},
 		},
+		{
+			name: "vless shadowrocket base64 colon-prefixed uuid with json obfsParam",
+			link: "vless://" + srBase64(":"+testUUID+"@cfnew.example.com:443") +
+				"?path=/&remarks=CF-WS-JSON&obfsParam=%7B%22Host%22:%22cfnew.example.com%22,%22X-Custom%22:%22ok%22%7D" +
+				"&obfs=websocket&tls=1&peer=cfnew.example.com&allowInsecure=1&udp=1&fingerprint=Chrome",
+			want: map[string]string{
+				"name":                     "CF-WS-JSON",
+				"type":                     "vless",
+				"server":                   "cfnew.example.com",
+				"port":                     "443",
+				"uuid":                     testUUID,
+				"network":                  "ws",
+				"tls":                      "true",
+				"servername":               "cfnew.example.com",
+				"skip-cert-verify":         "true",
+				"udp":                      "true",
+				"client-fingerprint":       "chrome",
+				"ws-opts.path":             "/",
+				"ws-opts.headers.Host":     "cfnew.example.com",
+				"ws-opts.headers.X-Custom": "ok",
+			},
+		},
+		{
+			name: "trojan-go json obfsParam host-to-sni fallback skip-cert-verify and ss-opts",
+			link: "trojan-go://tr-pass@1.2.3.4?obfs=websocket&path=/tr&obfsParam=%7B%22Host%22:%22tr-cdn.example.com%22%7D" +
+				"&skip-cert-verify=1&fp=none&encryption=ss%3Baes-256-gcm:ss-pass#TrojanGo-CDN",
+			want: map[string]string{
+				"name":                 "TrojanGo-CDN",
+				"type":                 "trojan",
+				"server":               "1.2.3.4",
+				"port":                 "443",
+				"password":             "tr-pass",
+				"sni":                  "tr-cdn.example.com",
+				"skip-cert-verify":     "true",
+				"network":              "ws",
+				"ws-opts.path":         "/tr",
+				"ws-opts.headers.Host": "tr-cdn.example.com",
+				"ss-opts.enabled":      "true",
+				"ss-opts.method":       "AES-256-GCM",
+				"ss-opts.password":     "ss-pass",
+				"client-fingerprint":   "<nil>",
+			},
+		},
+		{
+			name: "hysteria2 ipv6 port hopping hop-interval and clean empty fields",
+			link: "hy2://hy2-secret@[2001:db8::1]:443,20000-20010?sni=hy2.example.com&skip-cert-verify=1&hop-interval=20#Hy2-V6",
+			want: map[string]string{
+				"name":             "Hy2-V6",
+				"type":             "hysteria2",
+				"server":           "2001:db8::1",
+				"port":             "443",
+				"ports":            "443,20000-20010",
+				"hop-interval":     "20",
+				"password":         "hy2-secret",
+				"sni":              "hy2.example.com",
+				"skip-cert-verify": "true",
+				"obfs":             "<nil>",
+				"up":               "<nil>",
+			},
+		},
 	}
 
 	for _, tc := range cases {

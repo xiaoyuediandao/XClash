@@ -150,6 +150,7 @@ const shareLinkSchemes = {
   'hy2+realm',
   'tuic',
   'trojan',
+  'trojan-go',
   'vless',
   'vmess',
   'ss',
