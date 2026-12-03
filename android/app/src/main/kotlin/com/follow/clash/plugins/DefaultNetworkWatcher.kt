@@ -13,11 +13,12 @@ class DefaultNetworkWatcher(
     private val onChanged: (Map<String, Boolean>) -> Unit,
 ) {
     private val handler = Handler(Looper.getMainLooper())
-    private val report = Runnable { onChanged(state()) }
+    private val report = Runnable { emitIfChanged() }
     private var registered = false
 
     @Volatile
     private var current: Pair<Network, NetworkCapabilities>? = null
+    private var lastReported: Pair<Network?, Map<String, Boolean>>? = null
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = schedule()
@@ -35,6 +36,7 @@ class DefaultNetworkWatcher(
 
     fun start() {
         if (registered) return
+        lastReported = null
         current = connectivity.activeNetwork?.let { network ->
             connectivity.getNetworkCapabilities(network)?.let { network to it }
         }
@@ -46,6 +48,7 @@ class DefaultNetworkWatcher(
 
     fun stop() {
         handler.removeCallbacks(report)
+        lastReported = null
         if (!registered) return
         runCatching { connectivity.unregisterNetworkCallback(callback) }
         registered = false
@@ -56,8 +59,15 @@ class DefaultNetworkWatcher(
         handler.postDelayed(report, SETTLE_MILLIS)
     }
 
-    private fun state(): Map<String, Boolean> {
-        val capabilities = current?.second
+    private fun emitIfChanged() {
+        val active = current
+        val snapshot = active?.first to state(active?.second)
+        if (snapshot == lastReported) return
+        lastReported = snapshot
+        onChanged(snapshot.second)
+    }
+
+    private fun state(capabilities: NetworkCapabilities?): Map<String, Boolean> {
         fun has(transport: Int) = capabilities?.hasTransport(transport) == true
         return mapOf(
             "wifi" to (has(NetworkCapabilities.TRANSPORT_WIFI) ||
