@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.10.5 (2026-12-03)
+
+**Bug Fixes**
+
+- **node-pool** Enable unified delay by default, relax health-check timeouts, and sanitize legacy ALPN nodes (d66aacc)
+- **core** Drop conflicting uTLS fingerprint on non-h2 ALPN share links (5236382)
+
 ## v0.10.4 (2026-12-03)
 
 **Bug Fixes**
