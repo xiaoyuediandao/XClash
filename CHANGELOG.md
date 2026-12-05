@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.10.8 (2026-12-06)
+
+**Bug Fixes**
+
+- **routing** Google Play downloads reach Google's download servers inside China directly instead of through the proxy, so installs no longer wait at "pending" (ef389af)
+
 ## v0.10.7 (2026-12-03)
 
 **Bug Fixes**

@@ -2,6 +2,24 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.10.8",
+      "tag": "v0.10.8",
+      "date": "2026-12-06",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "ef389af",
+              "scope": "routing",
+              "text": "Google Play downloads reach Google's download servers inside China directly instead of through the proxy, so installs no longer wait at \"pending\""
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.10.7",
       "tag": "v0.10.7",
       "date": "2026-12-03",
