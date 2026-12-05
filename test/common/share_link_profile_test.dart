@@ -48,7 +48,9 @@ void main() {
           expect(name, startsWith('+.'));
           expect(
             rules,
-            contains('DOMAIN-SUFFIX,${name.substring(2)},$shareLinkDirectGroup'),
+            contains(
+              'DOMAIN-SUFFIX,${name.substring(2)},$shareLinkDirectGroup',
+            ),
           );
         }
         expect(policy[key], dns['direct-nameserver']);

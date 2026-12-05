@@ -96,14 +96,9 @@ const Map<String, Object?> shareLinkDnsConfig = {
   'direct-nameserver-follow-policy': true,
   'nameserver-policy': {
     // Whitelisted names that gfw also lists keep the China DNS when dialled direct.
-    '+.cbsnews.com,+.cnet.com,+.cnn.com,+.engadget.com,+.europa.eu,+.fandom.com,+.ft.com,+.geocities.jp,+.godaddy.com,+.hatena.ne.jp,+.imageshack.us,+.indiatimes.com,+.linktr.ee,+.list-manage.com,+.live.com,+.mail.ru,+.mailchimp.com,+.mediafire.com,+.mit.edu,+.msn.com,+.myspace.com,+.nasa.gov,+.nationalgeographic.com,+.naver.com,+.netlify.app,+.opera.com,+.pbs.org,+.sciencemag.org,+.skype.com,+.standard.co.uk,+.storage.googleapis.com,+.target.com,+.telegraph.co.uk,+.tools.google.com,+.urbandictionary.com,+.w3.org,+.wikia.com,+.wp.com,+.yahoo.co.jp,+.yandex.net,+.yandex.ru,+.ziddu.com': [
-      'https://doh.pub/dns-query',
-      'https://dns.alidns.com/dns-query',
-    ],
-    'geosite:gfw': [
-      'https://1.1.1.1/dns-query',
-      'https://8.8.8.8/dns-query',
-    ],
+    '+.cbsnews.com,+.cnet.com,+.cnn.com,+.engadget.com,+.europa.eu,+.fandom.com,+.ft.com,+.geocities.jp,+.godaddy.com,+.hatena.ne.jp,+.imageshack.us,+.indiatimes.com,+.linktr.ee,+.list-manage.com,+.live.com,+.mail.ru,+.mailchimp.com,+.mediafire.com,+.mit.edu,+.msn.com,+.myspace.com,+.nasa.gov,+.nationalgeographic.com,+.naver.com,+.netlify.app,+.opera.com,+.pbs.org,+.sciencemag.org,+.skype.com,+.standard.co.uk,+.storage.googleapis.com,+.target.com,+.telegraph.co.uk,+.tools.google.com,+.urbandictionary.com,+.w3.org,+.wikia.com,+.wp.com,+.yahoo.co.jp,+.yandex.net,+.yandex.ru,+.ziddu.com':
+        ['https://doh.pub/dns-query', 'https://dns.alidns.com/dns-query'],
+    'geosite:gfw': ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query'],
   },
   'nameserver': [
     'https://doh.pub/dns-query',
