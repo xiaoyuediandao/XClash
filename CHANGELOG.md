@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.10.9 (2026-12-06)
+
+**Bug Fixes**
+
+- **routing** Google Play downloads served from googlevideo.com cache servers inside China now go out directly and resolve correctly, so installs such as Google Maps complete (cb195da)
+
 ## v0.10.8 (2026-12-06)
 
 **Bug Fixes**
