@@ -38,12 +38,23 @@ void main() {
       final fallbackFilter = dns['fallback-filter']! as Map<String, Object?>;
       expect(fallbackFilter['geoip'], isFalse);
       expect(fallbackFilter['ipcidr'], isNotEmpty);
-      expect(dns['nameserver-policy'], {
-        'geosite:gfw,geolocation-!cn': [
-          'https://1.1.1.1/dns-query',
-          'https://8.8.8.8/dns-query',
-        ],
-      });
+      expect(fallbackFilter['geosite'], ['geolocation-!cn']);
+      final rules = config['rules']! as List<String>;
+      final policy = dns['nameserver-policy']! as Map<String, Object?>;
+      final policyKeys = policy.keys.toList();
+      expect(policyKeys.last, 'geosite:gfw');
+      for (final key in policyKeys.take(policyKeys.length - 1)) {
+        for (final name in key.split(',')) {
+          expect(name, startsWith('+.'));
+          expect(
+            rules,
+            contains('DOMAIN-SUFFIX,${name.substring(2)},$shareLinkDirectGroup'),
+          );
+        }
+        expect(policy[key], dns['direct-nameserver']);
+      }
+      expect(policy['geosite:gfw'], dns['fallback']);
+      expect(dns['direct-nameserver-follow-policy'], isTrue);
 
       final proxies = config['proxies']! as List<Map<String, dynamic>>;
       expect(proxies, [
@@ -69,8 +80,7 @@ void main() {
         },
       ]);
 
-      final rules = config['rules']! as List<String>;
-      expect(rules, hasLength(785));
+      expect(rules, hasLength(786));
       expect(rules.last, 'MATCH,$shareLinkSelectGroup');
       expect(rules, isNot(contains('GEOSITE,cn,$shareLinkDirectGroup')));
       expect(rules, isNot(contains('DOMAIN-SUFFIX,cn,$shareLinkDirectGroup')));
@@ -109,6 +119,7 @@ void main() {
         const directRules = [
           'AND,((DOMAIN-SUFFIX,xn--ngstr-lra8j.com),(GEOIP,CN)),$shareLinkDirectGroup',
           'AND,((DOMAIN-SUFFIX,gvt1-cn.com),(GEOIP,CN)),$shareLinkDirectGroup',
+          'AND,((DOMAIN-SUFFIX,googlevideo.com),(GEOIP,CN)),$shareLinkDirectGroup',
         ];
         final gfwIndex = rules.indexOf('GEOSITE,gfw,$shareLinkSelectGroup');
 
@@ -117,7 +128,11 @@ void main() {
           expect(rules.indexOf(rule), lessThan(gfwIndex));
           expect(Rule.parse(rule).rawValue, rule);
         }
-        for (final suffix in ['xn--ngstr-lra8j.com', 'gvt1-cn.com']) {
+        for (final suffix in [
+          'xn--ngstr-lra8j.com',
+          'gvt1-cn.com',
+          'googlevideo.com',
+        ]) {
           expect(
             rules,
             isNot(contains('DOMAIN-SUFFIX,$suffix,$shareLinkDirectGroup')),
@@ -208,7 +223,7 @@ void main() {
         ));
         expect(imported.proxies, hasLength(1));
         expect(imported.proxyGroups, hasLength(2));
-        expect(imported.rules, hasLength(785));
+        expect(imported.rules, hasLength(786));
         expect(imported.rules.last.ruleAction, RuleAction.MATCH);
 
         final groups = [

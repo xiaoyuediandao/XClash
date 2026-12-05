@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -416,82 +415,14 @@ func TestEncodeConfigMappingKeepsEveryKeyAfterAnOpenEndedScalar(t *testing.T) {
 }
 
 func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
-	home := t.TempDir()
-	previous := constant.Path.HomeDir()
-	constant.SetHomeDir(home)
-	t.Cleanup(func() { constant.SetHomeDir(previous) })
-
-	assetsDir, err := filepath.Abs(filepath.Join("..", "assets", "data"))
-	if err != nil {
-		t.Fatalf("resolve assets/data: %v", err)
-	}
-	entries, err := os.ReadDir(assetsDir)
-	if err != nil {
-		t.Fatalf("read assets/data: %v", err)
-	}
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		if err := os.Symlink(filepath.Join(assetsDir, entry.Name()), filepath.Join(home, entry.Name())); err != nil {
-			t.Fatalf("symlink %s: %v", entry.Name(), err)
-		}
-	}
-
-	dartSrc, err := os.ReadFile(filepath.Join("..", "lib", "common", "share_link_profile.dart"))
-	if err != nil {
-		t.Fatalf("read share_link_profile.dart: %v", err)
-	}
-	const marker = "const List<String> _shareLinkTop500WhitelistRules = ["
-	idx := strings.Index(string(dartSrc), marker)
-	if idx < 0 {
-		t.Fatalf("missing %s in share_link_profile.dart", marker)
-	}
-	rulePattern := regexp.MustCompile(`(?m)^\s*'([^']+)',\s*$`)
-	matches := rulePattern.FindAllStringSubmatch(string(dartSrc)[idx+len(marker):], -1)
-	if len(matches) != 785 {
-		t.Fatalf("parsed %d rules from share_link_profile.dart, want 785", len(matches))
-	}
-	rules := make([]string, 0, len(matches))
-	for _, m := range matches {
-		rules = append(rules, strings.ReplaceAll(m[1], `\x2d`, "-"))
+	home := withTemplateAssets(t)
+	rules := shareLinkTemplateRules(t)
+	if len(rules) != 786 {
+		t.Fatalf("parsed %d rules from share_link_profile.dart, want 786", len(rules))
 	}
 
 	doc := map[string]any{
-		"dns": map[string]any{
-			"enable":        true,
-			"ipv6":          false,
-			"respect-rules": true,
-			"enhanced-mode": "fake-ip",
-			"fake-ip-range": "198.18.0.1/16",
-			"default-nameserver": []string{
-				"223.5.5.5",
-				"119.29.29.29",
-			},
-			"proxy-server-nameserver": []string{
-				"https://doh.pub/dns-query",
-				"https://dns.alidns.com/dns-query",
-			},
-			"direct-nameserver": []string{
-				"https://doh.pub/dns-query",
-				"https://dns.alidns.com/dns-query",
-			},
-			"nameserver-policy": map[string]any{
-				"geosite:gfw,geolocation-!cn": []string{
-					"https://1.1.1.1/dns-query",
-					"https://8.8.8.8/dns-query",
-				},
-			},
-			"nameserver": []string{
-				"https://doh.pub/dns-query",
-				"https://dns.alidns.com/dns-query",
-			},
-			"fallback": []string{
-				"https://1.1.1.1/dns-query",
-				"https://8.8.8.8/dns-query",
-			},
-			"fallback-lazy-query": true,
-		},
+		"dns": shareLinkDnsOf(t),
 		"proxies": []map[string]any{
 			{
 				"name":    "Node-Primary",
@@ -548,8 +479,8 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadConfigWithBase: %v", err)
 	}
-	if len(cfg.Rules) != 786 {
-		t.Fatalf("merged rules = %d, want 786", len(cfg.Rules))
+	if len(cfg.Rules) != 787 {
+		t.Fatalf("merged rules = %d, want 787", len(cfg.Rules))
 	}
 	if got := cfg.Proxies["🚀 节点选择"].Adapter().(interface{ Now() string }).Now(); got != "Node-Primary" {
 		t.Errorf("🚀 节点选择 default = %q, want Node-Primary", got)
@@ -610,6 +541,8 @@ func TestShareLinkTop500WhitelistTemplateParsesAndRoutesCleanly(t *testing.T) {
 		{host: "rr2---sn-j5o76n7l.xn--ngstr-lra8j.com", resolvedIP: "58.63.233.69", want: "🎯 全球直连"},
 		{host: "rr2---sn-j5o76n7l.xn--ngstr-lra8j.com", resolvedIP: "142.250.72.206", want: "🚀 节点选择"},
 		{host: "rr3---sn-j5o76n7e.gvt1-cn.com", resolvedIP: "113.108.239.132", want: "🎯 全球直连"},
+		{host: "rr1---sn-j5o76n7e.googlevideo.com", resolvedIP: "113.108.239.130", want: "🎯 全球直连"},
+		{host: "rr1---sn-j5o76n7e.googlevideo.com", resolvedIP: "142.250.72.206", want: "🚀 节点选择"},
 		{ip: "192.168.1.1", want: "DIRECT"},
 	}
 	for _, tc := range routingCases {
@@ -650,21 +583,7 @@ func TestNodePoolMasterConfigParsesSideLoadsAndRoutesCleanly(t *testing.T) {
 		}
 	}
 
-	dartSrc, err := os.ReadFile(filepath.Join("..", "lib", "common", "share_link_profile.dart"))
-	if err != nil {
-		t.Fatalf("read share_link_profile.dart: %v", err)
-	}
-	const marker = "_shareLinkTop500WhitelistRules = ["
-	idx := strings.Index(string(dartSrc), marker)
-	if idx < 0 {
-		t.Fatalf("missing %s in share_link_profile.dart", marker)
-	}
-	rulePattern := regexp.MustCompile(`(?m)^\s*'([^']+)',\s*$`)
-	matches := rulePattern.FindAllStringSubmatch(string(dartSrc)[idx+len(marker):], -1)
-	rules := make([]string, 0, len(matches))
-	for _, m := range matches {
-		rules = append(rules, strings.ReplaceAll(m[1], `\x2d`, "-"))
-	}
+	rules := shareLinkTemplateRules(t)
 
 	poolDir := filepath.Join(home, "node_pool")
 	if err := os.MkdirAll(poolDir, 0o755); err != nil {
@@ -705,37 +624,7 @@ func TestNodePoolMasterConfigParsesSideLoadsAndRoutesCleanly(t *testing.T) {
 
 	doc := map[string]any{
 		"mode": "rule",
-		"dns": map[string]any{
-			"enable":             true,
-			"ipv6":               false,
-			"respect-rules":      true,
-			"enhanced-mode":      "fake-ip",
-			"fake-ip-range":      "198.18.0.1/16",
-			"default-nameserver": []string{"223.5.5.5", "119.29.29.29"},
-			"proxy-server-nameserver": []string{
-				"https://doh.pub/dns-query",
-				"https://dns.alidns.com/dns-query",
-			},
-			"direct-nameserver": []string{
-				"https://doh.pub/dns-query",
-				"https://dns.alidns.com/dns-query",
-			},
-			"nameserver-policy": map[string]any{
-				"geosite:gfw,geolocation-!cn": []string{
-					"https://1.1.1.1/dns-query",
-					"https://8.8.8.8/dns-query",
-				},
-			},
-			"nameserver": []string{
-				"https://doh.pub/dns-query",
-				"https://dns.alidns.com/dns-query",
-			},
-			"fallback": []string{
-				"https://1.1.1.1/dns-query",
-				"https://8.8.8.8/dns-query",
-			},
-			"fallback-lazy-query": true,
-		},
+		"dns":  shareLinkDnsOf(t),
 		"proxy-providers": map[string]any{
 			"xclash-pool-all": map[string]any{
 				"type": "file",

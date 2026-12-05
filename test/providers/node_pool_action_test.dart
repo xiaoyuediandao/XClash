@@ -477,12 +477,13 @@ void main() {
       const downloadRules = [
         'AND,((DOMAIN-SUFFIX,xn--ngstr-lra8j.com),(GEOIP,CN)),$nodePoolDirectGroup',
         'AND,((DOMAIN-SUFFIX,gvt1-cn.com),(GEOIP,CN)),$nodePoolDirectGroup',
+        'AND,((DOMAIN-SUFFIX,googlevideo.com),(GEOIP,CN)),$nodePoolDirectGroup',
       ];
       final legacyRules = [
         for (final rule in buildNodePoolRules(nextId: () => snowflake.id))
           if (!downloadRules.contains(rule.rawValue)) rule,
       ];
-      expect(legacyRules, hasLength(shareLinkTop500WhitelistRules.length - 2));
+      expect(legacyRules, hasLength(shareLinkTop500WhitelistRules.length - 3));
 
       final master =
           Profile.custom(

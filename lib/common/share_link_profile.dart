@@ -91,8 +91,16 @@ const Map<String, Object?> shareLinkDnsConfig = {
     'https://doh.pub/dns-query',
     'https://dns.alidns.com/dns-query',
   ],
+  // China's resolvers answer gfw names with poisoned addresses, and a direct
+  // dial resolves its hostname again, so those dials follow the policy.
+  'direct-nameserver-follow-policy': true,
   'nameserver-policy': {
-    'geosite:gfw,geolocation-!cn': [
+    // Whitelisted names that gfw also lists keep the China DNS when dialled direct.
+    '+.cbsnews.com,+.cnet.com,+.cnn.com,+.engadget.com,+.europa.eu,+.fandom.com,+.ft.com,+.geocities.jp,+.godaddy.com,+.hatena.ne.jp,+.imageshack.us,+.indiatimes.com,+.linktr.ee,+.list-manage.com,+.live.com,+.mail.ru,+.mailchimp.com,+.mediafire.com,+.mit.edu,+.msn.com,+.myspace.com,+.nasa.gov,+.nationalgeographic.com,+.naver.com,+.netlify.app,+.opera.com,+.pbs.org,+.sciencemag.org,+.skype.com,+.standard.co.uk,+.storage.googleapis.com,+.target.com,+.telegraph.co.uk,+.tools.google.com,+.urbandictionary.com,+.w3.org,+.wikia.com,+.wp.com,+.yahoo.co.jp,+.yandex.net,+.yandex.ru,+.ziddu.com': [
+      'https://doh.pub/dns-query',
+      'https://dns.alidns.com/dns-query',
+    ],
+    'geosite:gfw': [
       'https://1.1.1.1/dns-query',
       'https://8.8.8.8/dns-query',
     ],
@@ -107,6 +115,9 @@ const Map<String, Object?> shareLinkDnsConfig = {
     'geoip': false,
     'geoip-code': 'CN',
     'ipcidr': ['240.0.0.0/4', '0.0.0.0/32', '127.0.0.1/32'],
+    // Without geolocation-!cn in nameserver-policy, only this filter keeps
+    // the overseas answers of the names it lists.
+    'geosite': ['geolocation-!cn'],
   },
 };
 
@@ -888,6 +899,7 @@ const List<String> _shareLinkTop500WhitelistRules = [
   // Play hands devices in China download cache nodes inside Chinese ISPs, which a proxy abroad cannot reach.
   'AND,((DOMAIN-SUFFIX,xn--ngstr-lra8j.com),(GEOIP,CN)),🎯 全球直连',
   'AND,((DOMAIN-SUFFIX,gvt1-cn.com),(GEOIP,CN)),🎯 全球直连',
+  'AND,((DOMAIN-SUFFIX,googlevideo.com),(GEOIP,CN)),🎯 全球直连',
   'GEOSITE,gfw,🚀 节点选择',
   'GEOSITE,geolocation-!cn,🚀 节点选择',
   'GEOIP,private,DIRECT,no-resolve',

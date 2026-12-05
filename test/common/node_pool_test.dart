@@ -475,6 +475,10 @@ proxies:
         expect(overrides.dns.enable, isTrue);
         expect(overrides.dns.respectRules, isTrue);
         expect(overrides.dns.ipv6, isFalse);
+        expect(overrides.dns.directNameserverFollowPolicy, isTrue);
+        expect(overrides.dns.nameserverPolicy.keys.last, 'geosite:gfw');
+        expect(overrides.dns.nameserverPolicy.keys.first, startsWith('+.'));
+        expect(overrides.dns.fallbackFilter.geosite, ['geolocation-!cn']);
       },
     );
 
