@@ -70,7 +70,7 @@ void main() {
       ]);
 
       final rules = config['rules']! as List<String>;
-      expect(rules, hasLength(783));
+      expect(rules, hasLength(785));
       expect(rules.last, 'MATCH,$shareLinkSelectGroup');
       expect(rules, isNot(contains('GEOSITE,cn,$shareLinkDirectGroup')));
       expect(rules, isNot(contains('DOMAIN-SUFFIX,cn,$shareLinkDirectGroup')));
@@ -100,6 +100,31 @@ void main() {
         isEmpty,
       );
     });
+
+    test(
+      'sends Google Play cache nodes direct only when they resolve in China',
+      () {
+        final rules =
+            buildShareLinkProfileConfig(const [])['rules']! as List<String>;
+        const directRules = [
+          'AND,((DOMAIN-SUFFIX,xn--ngstr-lra8j.com),(GEOIP,CN)),$shareLinkDirectGroup',
+          'AND,((DOMAIN-SUFFIX,gvt1-cn.com),(GEOIP,CN)),$shareLinkDirectGroup',
+        ];
+        final gfwIndex = rules.indexOf('GEOSITE,gfw,$shareLinkSelectGroup');
+
+        for (final rule in directRules) {
+          expect(rules, contains(rule));
+          expect(rules.indexOf(rule), lessThan(gfwIndex));
+          expect(Rule.parse(rule).rawValue, rule);
+        }
+        for (final suffix in ['xn--ngstr-lra8j.com', 'gvt1-cn.com']) {
+          expect(
+            rules,
+            isNot(contains('DOMAIN-SUFFIX,$suffix,$shareLinkDirectGroup')),
+          );
+        }
+      },
+    );
 
     test(
       'moves proxies off reserved, template-group, empty, and duplicate names',
@@ -183,7 +208,7 @@ void main() {
         ));
         expect(imported.proxies, hasLength(1));
         expect(imported.proxyGroups, hasLength(2));
-        expect(imported.rules, hasLength(783));
+        expect(imported.rules, hasLength(785));
         expect(imported.rules.last.ruleAction, RuleAction.MATCH);
 
         final groups = [

@@ -449,6 +449,84 @@ void main() {
   );
 
   test(
+    'repairCorruptedMasterPoolProfiles gives a pool on the previous template the Google download rules',
+    () async {
+      final (
+        :container,
+        core: _,
+        :db,
+        writtenFiles: _,
+        providersNotifier: _,
+        proxiesAction: _,
+        :setupAction,
+      ) = await buildRealDatabaseHarness(
+        initialProxies: const [
+          CustomProxy(
+            id: 603,
+            definition: {
+              'name': 'SG-VLESS',
+              'type': 'vless',
+              'server': 'sg.example.com',
+              'port': 443,
+              'uuid': '00000000-0000-0000-0000-000000000002',
+            },
+          ),
+        ],
+      );
+
+      const downloadRules = [
+        'AND,((DOMAIN-SUFFIX,xn--ngstr-lra8j.com),(GEOIP,CN)),$nodePoolDirectGroup',
+        'AND,((DOMAIN-SUFFIX,gvt1-cn.com),(GEOIP,CN)),$nodePoolDirectGroup',
+      ];
+      final legacyRules = [
+        for (final rule in buildNodePoolRules(nextId: () => snowflake.id))
+          if (!downloadRules.contains(rule.rawValue)) rule,
+      ];
+      expect(legacyRules, hasLength(shareLinkTop500WhitelistRules.length - 2));
+
+      final master =
+          Profile.custom(
+            label: currentAppLocalizations.nodePoolMasterProfileLabel,
+          ).copyWith(
+            overrides: buildNodePoolProfileOverrides(),
+            selectedMap: const {nodePoolSelectGroup: nodePoolBestGroup},
+          );
+      await db.profiles.put(master.toCompanion());
+      await db.batch((b) {
+        db.proxyGroupsDao.setProfileGroupsWithBatch(
+          master.id,
+          b,
+          buildNodePoolProxyGroups(nextId: () => snowflake.id),
+        );
+        db.rulesDao.setProfileRulesWithBatch(master.id, b, legacyRules);
+      });
+      container.read(profilesProvider.notifier).reorder([master]);
+      container.read(currentProfileIdProvider.notifier).value = master.id;
+      container.read(initProvider.notifier).value = true;
+      container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+
+      final repairedId = await container
+          .read(nodePoolActionProvider.notifier)
+          .repairCorruptedMasterPoolProfiles();
+
+      expect(repairedId, master.id);
+      final upgradedRules = await db.rulesDao
+          .queryProfileRules(master.id)
+          .get();
+      expect(isCurrentNodePoolRules(upgradedRules), isTrue);
+      final rawRules = [for (final rule in upgradedRules) rule.rawValue];
+      for (final rule in downloadRules) {
+        expect(rawRules, contains(rule));
+        expect(
+          rawRules.indexOf(rule),
+          lessThan(rawRules.indexOf('GEOSITE,gfw,$nodePoolSelectGroup')),
+        );
+      }
+      expect(setupAction.applyCount, 1);
+    },
+  );
+
+  test(
     'syncPoolProviders falls back to full applyProfile when sideLoad fails',
     () async {
       final (

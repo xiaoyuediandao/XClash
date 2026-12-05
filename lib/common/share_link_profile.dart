@@ -885,6 +885,9 @@ const List<String> _shareLinkTop500WhitelistRules = [
   'DOMAIN-SUFFIX,zendesk.com,🎯 全球直连',
   'DOMAIN-SUFFIX,ziddu.com,🎯 全球直连',
   'DOMAIN-SUFFIX,zoom.us,🎯 全球直连',
+  // Play hands devices in China download cache nodes inside Chinese ISPs, which a proxy abroad cannot reach.
+  'AND,((DOMAIN-SUFFIX,xn--ngstr-lra8j.com),(GEOIP,CN)),🎯 全球直连',
+  'AND,((DOMAIN-SUFFIX,gvt1-cn.com),(GEOIP,CN)),🎯 全球直连',
   'GEOSITE,gfw,🚀 节点选择',
   'GEOSITE,geolocation-!cn,🚀 节点选择',
   'GEOIP,private,DIRECT,no-resolve',
