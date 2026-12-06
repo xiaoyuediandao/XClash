@@ -1,5 +1,5 @@
 schemaVersion: 1
-version: '2026.12.06'
+version: '2026.12.06.2'
 
 dns:
   enable: true
@@ -97,7 +97,7 @@ rules:
   - IP-CIDR6,2001:b28:f23d::/48,🚀 节点选择,no-resolve
   - IP-CIDR6,2001:b28:f23f::/48,🚀 节点选择,no-resolve
   - IP-CIDR6,2a0a:f280::/32,🚀 节点选择,no-resolve
-  - GEOSITE,cn,🎯 全球直连
   - GEOSITE,geolocation-!cn,🚀 节点选择
+  - GEOSITE,geolocation-cn,🎯 全球直连
   - GEOIP,CN,🎯 全球直连
   - MATCH,🚀 节点选择
